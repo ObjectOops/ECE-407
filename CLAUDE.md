@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+A learning proof of concept for blind provenance signatures: an issuer (Alice) blind-signs an image hash for a requester (Bob) only if Bob proves, inside a garbled circuit, that a trusted witness (Charlie) signed it. Anyone (Victor) verifies with Alice's public key. [SPEC.md](SPEC.md) is the source of truth for the protocol, notation, parameter profiles, and security goals (G1 to G5, §2.1). Module header comments cite spec sections; keep those citations accurate when editing.
+
+Haskell does all the cryptography; Python does all the image work. Both run natively (the `prov` CLI) and in the browser (a static web demo built from wasm and Pyodide).
+
+## Commands
+
+Environment setup is done by `.devcontainer/post-create.sh` (idempotent; `INSTALL_PLAYWRIGHT=1` adds headless Chromium).
+
+| Task | Command |
+|---|---|
+| Build (native) | `cabal build all` |
+| Test (native Haskell) | `cabal test all` |
+| One Haskell suite | `cabal test prov-core-test` or `cabal test prov-adversary-test` |
+| Build (wasm) | `scripts/wasm-cabal build all` |
+| Test Haskell under wasmtime | `scripts/test-wasm.sh [args passed to each test binary]` |
+| Test (Python) | `cd py && .venv/bin/python -m pytest` |
+| One Python test | `cd py && .venv/bin/python -m pytest tests/test_x.py::test_name` |
+| Everything | `scripts/test-all.sh` (`SKIP_WASM=1` skips wasm) |
+| Build the web demo | `scripts/build-web.sh` (output in `web/dist/`) |
+| Build and serve the demo | `scripts/serve-web.sh`, then <http://localhost:8000/> |
+| Run the CLI | `cabal run prov -- <subcommand>` |
+| Python package | `cd py && .venv/bin/python -m provimg` |
+
+`scripts/wasm-cabal` wraps the GHC wasm toolchain's cabal (from `~/.ghc-wasm`) with `--project-file=cabal.project.wasm --builddir=dist-wasm`. Native builds use `cabal.project` (GHC 9.10.3) and `dist-newstyle/`. Both pin the same Hackage `index-state`.
+
+## Architecture
+
+### Two build targets, one core
+
+- `cabal.project` (native): `prov-core`, `prov-adversary`, and `prov-cli`.
+- `cabal.project.wasm` (wasm32-wasi): `prov-core`, `prov-adversary`, and `prov-web`. `prov-cli` is excluded because `network` does not build for wasm; `prov-web` is `buildable: False` natively.
+
+Consequences:
+
+- `prov-core` and `prov-adversary` must do no network or file I/O and may only depend on packages that build for wasm32-wasi. This is why hashing uses `cryptohash-sha256`, bignum arithmetic uses `ghc-bignum` primitives directly (`Prov.Crypto.Bignum`), and randomness uses a C FFI call to `getentropy` (glibc natively, WASI `random_get` under wasm). Check wasm compatibility before adding any dependency to these two packages, and run `scripts/test-wasm.sh` after changes to them.
+- Test suites run both natively and under wasmtime, with the repository mounted at `/`, so tests read `testvectors/` and `circuits/` by repo-relative paths.
+
+### Haskell packages
+
+- `hs/prov-core`: everything cryptographic. Layers, bottom up: `Prov.Crypto.*` (hash with domain-separation tags, randomness, bignum), `Prov.Circuit.*` (DSL, Bristol parser for the vendored SHA-256 circuit, plaintext evaluator as the reference, netlist emission and hashing, and the issuance circuit C_{N,T} in `Provenance`), `Prov.Garble.*` (free-XOR plus half-gates, deterministic from a seed so the JKO check can regenerate it), `Prov.OT.*` (Chou-Orlandi base OT and IKNP extension; IKNP is required for the web build), `Prov.Sig.*` (Lamport, Merkle, RSA with e = 3, FDH, Chaum blinding), and `Prov.Protocol.*` (parties written against the abstract `Channel`, with an in-memory `MVar` implementation). `Prov.Profile` defines the `dev`, `poc`, and `full` parameter profiles (spec §3.6). `Prov.Wire` holds the JSON encodings of cross-language values.
+- `Prov.Protocol.Alice` and `Prov.Protocol.Bob` are assembled from exported individual steps so that `prov-adversary` can substitute single steps. Preserve that decomposition.
+- `hs/prov-adversary`: attack scenarios. Each `Scenario` has an id, the goal it targets, an expected outcome (defended, or a known limitation from spec §11), and a runner that produces a step-by-step log. `Prov.Adversary.Registry` is the single list consumed by `prov attack`, the web demo, and the adversary test suite (which checks each outcome matches its expectation). New scenarios must be added to the registry.
+- `hs/prov-cli`: the `prov` executable; TCP channel, files, and JSON.
+- `hs/prov-web`: a WASI reactor (`-no-hs-main`, `main` is never called) exposing functions via JSFFI. Every `foreign export javascript` name must also be added to the `--export` linker flag in `prov-web.cabal`.
+
+### Python (`py/provimg`)
+
+Canonical pixels and the exact hash h_I (`canon`), 64-bit pHash fingerprint (`phash`), sidecar and watermark payloads (`payload`), watermark backends behind one interface (`watermark/`; `blind_watermark` is the default, `invisible-watermark` is optional), geometry search (`geometry`), and image-level attacks (`attacks`). Only `cli.py` and `__main__.py` may touch files or processes, because the web demo imports the other modules unchanged under Pyodide. The native CLI drives the Haskell `prov` executable via subprocess and JSON. Dependencies are pinned in `requirements*.txt`; `ImageHash` and `blind-watermark` are pure Python because the web demo installs them with micropip.
+
+### Cross-language contract
+
+Values crossing Haskell, Python, and JavaScript (h_I, f, m, σ_C, σ, and the sidecar) are hex-encoded JSON described in `schemas/`. `testvectors/` holds known-answer JSON vectors (one file per component, recording its profile) that the native Haskell build, the wasm build, Python, and the web smoke test must all agree on. When changing an encoding or primitive, update the schema, the vectors, and every consumer together.
+
+### Web demo (`web/`)
+
+`scripts/build-web.sh` builds `prov-web.wasm`, generates `ghc_wasm_jsffi.js` with GHC's `post-link.mjs`, and copies the page, `py/provimg`, `circuits/sha256.txt`, and `@bjorn3/browser_wasi_shim` into `web/dist/`. `worker.js` runs the wasm module and scenarios off the main thread. Pyodide is loaded from the jsDelivr CDN at runtime, not bundled.
+
+## Writing style
+
+In prose (docs, comments, and commit messages), avoid long dashes; use commas, colons, semicolons, parentheses, or separate sentences instead. The one exception is an en dash for a range (for example "G1–G5" or "10–20%"). Join names with a plain hyphen (for example "Chou-Orlandi"). Use the Oxford comma in lists.

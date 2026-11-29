@@ -38,7 +38,7 @@
 - *Truthfulness:* a Charlie can witness a staged scene (C2PA has the same problem).
 - *Unforgeability of the perceptual mode* (§11.1).
 - Network-level anonymity of Bob toward Alice (use Tor or similar if needed; Alice learning *who* asked is fine because of G3).
-- Authentication of Bob to Alice, rate limiting and abuse prevention. A deployment would add a standard login or token in front of issuance; it doesn't affect G1–G5.
+- Authentication of Bob to Alice, rate limiting, and abuse prevention. A deployment would add a standard login or token in front of issuance; it doesn't affect G1–G5.
 
 # 3. Notation and primitives
 
@@ -69,7 +69,7 @@
 
 ## 3.1 Lamport one-time signatures + Merkle tree (Charlie)
 
-- **Key derivation (stateless storage):** $\mathsf{sk}_{i,j,b} = \mathsf{trunc}_\lambda\,\mathsf{HMAC}(\mathit{seed}_C, \texttt{00}\|i\|j\|b)$ for leaf $i$, bit position $j \in [1,n]$, bit $b \in \{0,1\}$. This is the PRF idea from the Goldreich/Katz–Lindell stateless tree scheme: Charlie stores only $\mathit{seed}_C$ (plus the tree, or recomputes it).
+- **Key derivation (stateless storage):** $\mathsf{sk}_{i,j,b} = \mathsf{trunc}_\lambda\,\mathsf{HMAC}(\mathit{seed}_C, \texttt{00}\|i\|j\|b)$ for leaf $i$, bit position $j \in [1,n]$, bit $b \in \{0,1\}$. This is the PRF idea from the Goldreich/Katz-Lindell stateless tree scheme: Charlie stores only $\mathit{seed}_C$ (plus the tree, or recomputes it).
 - $\mathsf{pk}_{i,j,b} = \mathsf{trunc}_\lambda \mathsf{H}(\texttt{01} \| \mathsf{sk}_{i,j,b})$.
 - **Leaf:** $L_i = \mathsf{trunc}_{128}\mathsf{H}(\texttt{02} \| \mathsf{pk}_{i,1,0} \| \mathsf{pk}_{i,1,1} \| \dots \| \mathsf{pk}_{i,n,0} \| \mathsf{pk}_{i,n,1})$.
 - **Tree:** a binary Merkle tree of height $h_C$ over $L_0 \dots L_{2^{h_C}-1}$, with node $= \mathsf{trunc}_{128}\mathsf{H}(\texttt{03}\|\text{left}\|\text{right})$. The root is $R_C$.
@@ -93,7 +93,7 @@
 ## 3.4 Garbled circuits, OT, commitment
 
 - **Garbling:** Yao with point-and-permute and free-XOR; half-gates are a later optimization. All randomness (the global $\Delta$ and every wire label) is derived from one seed via a PRG, so the garbling can be *re-generated and checked* (required by JKO).
-- **OT:** a discrete-log 1-out-of-2 OT whose receiver privacy holds against a *malicious* sender, e.g. Chou–Orlandi "Simplest OT" in a Schnorr group. Alice is the sender, Bob the receiver; one OT per Bob input bit.
+- **OT:** a discrete-log 1-out-of-2 OT whose receiver privacy holds against a *malicious* sender, e.g. Chou-Orlandi "Simplest OT" in a Schnorr group. Alice is the sender, Bob the receiver; one OT per Bob input bit.
 - **Commitment:** $\mathsf{Com}(x; \rho) = \mathsf{H}(\texttt{08}\|\rho\|x)$ with a random 256-bit $\rho$. Hiding and binding in the random-oracle model.
 
 ## 3.5 Image functions (Python)
@@ -117,7 +117,7 @@
 
 1. Alice generates the RSA key (§3.3) and publishes $(N, e)$ and the circuit description $\mathcal{C}_{N,T}$ (§7.1).
    > **Circuit description** means the exact gate-level netlist of $\mathcal{C}_{N,T}$: every wire and every XOR/AND/INV gate, in a fixed order, with which input wires belong to Bob and which are outputs. The constants $N$ and $T$ are hard-wired as constant wires. It is produced by a published, deterministic generator program from (profile, $N$, $T$), so anyone can rebuild it and compare hashes. Bob needs it to know which input wires are his (for the OTs) and to regenerate the garbling from Alice's seed in the JKO check (§7.2 step 5). The netlist changes only when $T$ changes, i.e. once per epoch.
-2. Each Charlie picks $\mathit{seed}_C$, builds the key tree and registers $R_C$ with Alice.
+2. Each Charlie picks $\mathit{seed}_C$, builds the key tree, and registers $R_C$ with Alice.
 3. Alice builds the membership tree, publishes $(T, \text{epoch})$, and sends each Charlie its $\pi_T$.
 
 # 5. Witnessing (Charlie ↔ Bob)
@@ -188,7 +188,7 @@ Bob                                         Alice
 
 ## 7.3 Why the JKO steps are safe
 
-This is the Jawurek–Kerschbaum–Orlandi (CCS 2013) "zero knowledge from garbled circuits" pattern. It is applicable precisely because Alice has no secret inputs to the circuit, so revealing her seed costs her nothing.
+This is the Jawurek-Kerschbaum-Orlandi (CCS 2013) "zero knowledge from garbled circuits" pattern. It is applicable precisely because Alice has no secret inputs to the circuit, so revealing her seed costs her nothing.
 
 - Bob commits *before* the seed is revealed, because once he knows the seed he could forge any output label.
 - Alice reveals the seed *before* Bob opens, so a malicious Alice who garbled a different circuit (for example, one that outputs $m$ instead of $m'$), or who corrupted an OT label (a selective-failure attack), is caught before learning anything.
@@ -280,13 +280,13 @@ Garbage bits from a wrong guess essentially never verify, because that would mea
 
 - **RSA signing inside the circuit** (draft v1). A $k$-bit secret exponent means about $1.5k$ modular multiplications, i.e. tens of billions of AND gates at $k = 2048$.
 - **Merkle-Lamport for Alice.** The leaf index links each signature to its session, which breaks G3.
-- **Goldreich/Katz–Lindell stateless tree for Alice.** It would be unlinkable (the path is chosen by the hidden message), but the circuit would have to derive about $3n$ one-time keys for each of $n$ levels from Alice's PRF key. That is ~$10^5$ SHA-256 calls, ~$10^9$ AND gates, and megabyte-sized signatures. Also, the PRF key would become a secret circuit input, which rules out JKO.
+- **Goldreich/Katz-Lindell stateless tree for Alice.** It would be unlinkable (the path is chosen by the hidden message), but the circuit would have to derive about $3n$ one-time keys for each of $n$ levels from Alice's PRF key. That is ~$10^5$ SHA-256 calls, ~$10^9$ AND gates, and megabyte-sized signatures. Also, the PRF key would become a secret circuit input, which rules out JKO.
 - **Stateless tree for Charlie.** Signing is fine, but the circuit would have to verify $n$ chained one-time signatures, about 750M AND gates. A single tall Merkle tree costs one compression per level.
 - **RSA certificates on Charlie keys** (Alice signs $R_C$; the circuit verifies the certificate). This is feasible because verification with $e = 3$ is two modular multiplications, but it costs about 3M AND gates at $k=512$ (more at 2048) against about 0.2M for a 10-level membership path. Certificates also make revocation hard: the circuit would need a non-membership proof against a revocation list. Membership trees revoke by simply leaving a leaf out.
 
 ## 10.2 FDH and $r^3$
 
-- **FDH:** textbook RSA is malleable ($\sigma_1\sigma_2$ is a signature on $m_1 m_2$) and existentially forgeable (pick $\sigma$, set $m = \sigma^3$). Hashing into the whole of $\mathbb{Z}_N$ removes the algebraic structure. Chaum-RSA-FDH is a provably secure blind signature under the one-more-RSA-inversion assumption (Bellare–Namprempre–Pointcheval–Semanko 2003).
+- **FDH:** textbook RSA is malleable ($\sigma_1\sigma_2$ is a signature on $m_1 m_2$) and existentially forgeable (pick $\sigma$, set $m = \sigma^3$). Hashing into the whole of $\mathbb{Z}_N$ removes the algebraic structure. Chaum-RSA-FDH is a provably secure blind signature under the one-more-RSA-inversion assumption (Bellare-Namprempre-Pointcheval-Semanko 2003).
 - **$r^3$ is the blinding factor.** Because $x \mapsto x^3$ is a permutation of $\mathbb{Z}_N^*$ when $\gcd(3,\varphi(N))=1$, a uniform $r$ makes $r^3$ and therefore $m'$ uniform, so $m'$ hides $m$ perfectly. $e = 3$ instead of 65537 cuts the circuit from 17 modular multiplications to 2. With FDH, $e = 3$ is safe; the known $e=3$ pitfalls involve unpadded *encryption* and sloppy PKCS#1 v1.5 signature parsing.
 - **Why $r^3$ is computed *inside* the circuit:** if Bob supplied an arbitrary multiplier $t$, he would choose $t = \mathsf{FDH}(m^*)\cdot\mathsf{FDH}(m)^{-1}\cdot r^3$. Alice would then sign $\mathsf{FDH}(m^*)\,r^3$, handing Bob a signature on an unwitnessed $m^*$.
 
@@ -324,7 +324,7 @@ $T$ is a commitment to the witness set. Its leaves are pseudorandom hashes of Ch
 
 Publishing $T$ is in fact **required**. If $T$ were private, a malicious Alice could garble a session with a $T'$ containing only Charlie X, and learn from success or failure whether Bob's witness is X (a *partitioning attack*). Bob therefore checks in step 5 that the circuit used the publicly logged $T$.
 
-By contrast, publishing the Charlie *public keys* as a list would remove the need for Alice for G4, because Charlie could then just use a ring signature. Even then you would lose curation, revocation and the single trust anchor.
+By contrast, publishing the Charlie *public keys* as a list would remove the need for Alice for G4, because Charlie could then just use a ring signature. Even then you would lose curation, revocation, and the single trust anchor.
 
 # 11. Known limitations
 
@@ -355,7 +355,7 @@ By contrast, publishing the Charlie *public keys* as a list would remove the nee
 Sources:
 - **`blind_watermark`:** its source code (`bwm_core.py`, `att.py`, `recover.py`, `examples/example_str.py`).
 - **`invisible-watermark`:** its source code (`imwatermark/maxDct.py`, `dwtDctSvd.py`, `watermark.py`) and the README's attack table (1920×1080 image, 64-bit payload).
-- **TrustMark:** its README, FAQ and paper (arXiv 2311.18297).
+- **TrustMark:** its README, FAQ, and paper (arXiv 2311.18297).
 
 | | `blind_watermark` | `invisible-watermark` (ShieldMnt) | TrustMark (Adobe) |
 |---|---|---|---|
@@ -373,7 +373,7 @@ Sources:
 
 **Takeaways:**
 
-- **Geometric robustness.** Both classical libraries need the original geometry back before extraction. `blind_watermark`'s headline robustness to rotation, resize and crop comes from its demos *undoing the attack with known parameters*. `invisible-watermark` is honest that it fails. Either way, §9's geometry search is what supplies geometric robustness.
+- **Geometric robustness.** Both classical libraries need the original geometry back before extraction. `blind_watermark`'s headline robustness to rotation, resize, and crop comes from its demos *undoing the attack with known parameters*. `invisible-watermark` is honest that it fails. Either way, §9's geometry search is what supplies geometric robustness.
 - **`invisible-watermark` as the alternative.** It has a similar design to `blind_watermark` but uses one channel instead of three, so it has less redundancy, and it ships no recovery helpers. Its `dwtDctSvd` mode is the designated fallback should `blind_watermark` prove unsuitable; `rivaGan`'s 32 bits are too few.
 - **TrustMark pointer variant.** TrustMark can't carry $\sigma$ in its 61 bits. A variant could watermark a random 61-bit ID that indexes a public registry of sidecars. That trades an online registry, which sees lookups, for better robustness. It is not part of the POC.
 - **Decision:** `blind_watermark`, with a self-contained payload. `invisible-watermark` (`dwtDctSvd`) is kept as the alternative, behind the same embed/extract interface so it can be swapped in.
@@ -401,11 +401,11 @@ Estimates assume SHA-256 compression at ≈ 22.6k AND gates (Bristol Fashion) an
 | Garbled size (half-gates, 32 B/AND) | ≈ 50 MB | ≈ 320 MB | ≈ 2.7 GB |
 | Bob input bits = OTs | ≈ 9k | ≈ 37k | ≈ 73k |
 
-**Optional optimization:** replace in-circuit SHA-256 with an AES-based Davies–Meyer hash (AES-128 is ≈ 6.4k AND gates). That makes the hash part about 3.5× cheaper, at the cost of 128-bit outputs and non-standard hashing outside the circuit.
+**Optional optimization:** replace in-circuit SHA-256 with an AES-based Davies-Meyer hash (AES-128 is ≈ 6.4k AND gates). That makes the hash part about 3.5× cheaper, at the cost of 128-bit outputs and non-standard hashing outside the circuit.
 
 ## 13.2 OT cost
 
-Each Chou–Orlandi OT costs a few exponentiations. In a Schnorr group (2048-bit $p$, 256-bit $q$), with GMP-backed Haskell `Integer`, `poc` takes on the order of a minute. IKNP OT extension (128 base OTs plus symmetric crypto for the rest) is an optional upgrade.
+Each Chou-Orlandi OT costs a few exponentiations. In a Schnorr group (2048-bit $p$, 256-bit $q$), with GMP-backed Haskell `Integer`, `poc` takes on the order of a minute. IKNP OT extension (128 base OTs plus symmetric crypto for the rest) is an optional upgrade.
 
 ## 13.3 Merkle-tree scalability
 
@@ -429,15 +429,15 @@ Each Chou–Orlandi OT costs a few exponentiations. In a Schnorr group (2048-bit
 | Work | What it shares | Differences from this scheme |
 |---|---|---|
 | **Privacy Pass / Private Access Tokens** (RFC 9576 architecture, RFC 9578 issuance; Blind RSA, RFC 9474) | **Closest deployed architecture:** a separate *Attester* (≈ Charlie) and *Issuer* (≈ Alice), publicly verifiable Blind-RSA tokens, unlinkable issuance | Tokens sign a random nonce, not attested content. The issuer *trusts the attester's word* rather than checking a proof bound to the blinded message. The issuer knows which attester vouched. |
-| **Issuer-hiding anonymous credentials** (Bobolz et al., CANS 2021), Idemix / U-Prove | **Closest cryptographic functionality:** prove you hold a credential from *some* issuer in a hidden set, without revealing which one | Built on pairing-based signatures (BBS / Pointcheval–Sanders) with efficient algebraic ZK, not garbled circuits. Show-proofs rather than re-issuing a fresh blind signature. No image binding. |
+| **Issuer-hiding anonymous credentials** (Bobolz et al., CANS 2021), Idemix / U-Prove | **Closest cryptographic functionality:** prove you hold a credential from *some* issuer in a hidden set, without revealing which one | Built on pairing-based signatures (BBS / Pointcheval-Sanders) with efficient algebraic ZK, not garbled circuits. Show-proofs rather than re-issuing a fresh blind signature. No image binding. |
 | **Fischlin (CRYPTO 2006):** blind signatures via commit + sign + NIZK | Same recipe: the user proves the blinded value is well-formed | Generic; no witness or predicate on the message |
-| **Juels–Luby–Ostrovsky (CRYPTO 1997):** blind signatures from generic 2PC | Exactly draft v1 (signing key inside the 2PC) | Theoretical feasibility, not efficiency |
+| **Juels-Luby-Ostrovsky (CRYPTO 1997):** blind signatures from generic 2PC | Exactly draft v1 (signing key inside the 2PC) | Theoretical feasibility, not efficiency |
 | **JKO (CCS 2013):** ZK from garbled circuits | The proof technique in §7 | None; it is a building block |
 | **DAA / Intel EPID** | Anonymous attestation by one of many trusted devices | Group-signature based; the issuer holds a membership credential; no blind re-signing |
-| **PhotoProof** (S&P 2016), **ZK-IMG** (2022), **VerITAS** (Datta–Chen–Boneh 2024) | Privacy-preserving image provenance with ZK | They prove an image is a *permitted edit* of a camera-signed original (SNARKs), and the camera key is public. They are robust to edits *cryptographically*, at much higher cost, with no blind issuer. |
+| **PhotoProof** (S&P 2016), **ZK-IMG** (2022), **VerITAS** (Datta-Chen-Boneh 2024) | Privacy-preserving image provenance with ZK | They prove an image is a *permitted edit* of a camera-signed original (SNARKs), and the camera key is public. They are robust to edits *cryptographically*, at much higher cost, with no blind issuer. |
 | **C2PA soft bindings / Durable Content Credentials**, TrustMark | Watermark plus fingerprint to recover provenance after metadata stripping | The watermark is a lookup pointer to a manifest; no blindness or witness anonymity |
 
-**Summary:** this scheme is a Privacy Pass–style attester/issuer split in which the issuer *cryptographically* verifies an issuer-hiding credential bound to the blinded message. It is instantiated with Lamport+Merkle (the credential), JKO garbled circuits (the proof) and Chaum RSA-FDH (the blind signature), plus image-specific binding.
+**Summary:** this scheme is a Privacy Pass-style attester/issuer split in which the issuer *cryptographically* verifies an issuer-hiding credential bound to the blinded message. It is instantiated with Lamport+Merkle (the credential), JKO garbled circuits (the proof), and Chaum RSA-FDH (the blind signature), plus image-specific binding.
 
 # 15. Open questions
 
