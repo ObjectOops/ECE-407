@@ -1,0 +1,4 @@
+# Alternative watermark backend (spec §12.2). Native only: it depends on
+# PyTorch, which is large and not available in Pyodide.
+-r requirements.txt
+invisible-watermark==0.2.0

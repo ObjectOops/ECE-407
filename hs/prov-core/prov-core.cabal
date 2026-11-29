@@ -1,0 +1,67 @@
+cabal-version:      3.0
+name:               prov-core
+version:            0.1.0.0
+synopsis:           Blind provenance signatures: cryptography and protocol core
+description:
+  Circuit DSL, garbling, oblivious transfer, JKO checks, Lamport/Merkle and
+  RSA-FDH blind signatures, and the issuance parties written against an
+  abstract channel. Performs no network or file I/O so that it builds both
+  natively and for wasm32-wasi. See SPEC.md at the repository root.
+license:            MIT
+license-file:       LICENSE
+author:             Alex Yao
+category:           Cryptography
+build-type:         Simple
+
+common shared
+  default-language: GHC2021
+  ghc-options:      -Wall
+  build-depends:    base ^>=4.20
+
+library
+  import:           shared
+  hs-source-dirs:   src
+  exposed-modules:
+    Prov.Profile
+    Prov.Crypto.Hash
+    Prov.Crypto.Random
+    Prov.Crypto.Bignum
+    Prov.Circuit.DSL
+    Prov.Circuit.Bristol
+    Prov.Circuit.Eval
+    Prov.Circuit.Netlist
+    Prov.Circuit.Provenance
+    Prov.Garble.Labels
+    Prov.Garble.Garble
+    Prov.Garble.Evaluate
+    Prov.OT.ChouOrlandi
+    Prov.OT.IKNP
+    Prov.Sig.Lamport
+    Prov.Sig.Merkle
+    Prov.Sig.RSA
+    Prov.Sig.FDH
+    Prov.Sig.Blind
+    Prov.Protocol.Channel
+    Prov.Protocol.Messages
+    Prov.Protocol.Commit
+    Prov.Protocol.JKO
+    Prov.Protocol.Alice
+    Prov.Protocol.Bob
+    Prov.Protocol.Charlie
+    Prov.Wire
+  build-depends:
+    , aeson              ^>=2.2
+    , bytestring         ^>=0.12
+    , containers         ^>=0.7
+    , cryptohash-sha256  ^>=0.11
+    , ghc-bignum         ^>=1.3
+    , text               ^>=2.1
+    , vector             ^>=0.13
+
+test-suite prov-core-test
+  import:           shared
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
+  main-is:          Main.hs
+  build-depends:
+    , prov-core

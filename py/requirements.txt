@@ -1,0 +1,12 @@
+# Image-processing dependencies for provimg.
+# Versions match the packages built into Pyodide 314.0.8 (Python 3.14), so the
+# CLI and the web demo run the same library versions. numpy 2.4.6 has no
+# wheels for Python 3.15, so the native environment needs Python 3.14.
+numpy==2.4.6
+Pillow==12.2.0
+opencv-python==4.11.0.86
+PyWavelets==1.9.0
+scipy==1.18.0
+# Pure-Python; installed with micropip in the web demo.
+ImageHash==4.3.2
+blind-watermark==0.4.4

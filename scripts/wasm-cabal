@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Run the GHC wasm toolchain's cabal on cabal.project.wasm (builds into dist-wasm/).
+# Usage: scripts/wasm-cabal <cabal arguments>, e.g. `scripts/wasm-cabal build all`.
+# Requires ~/.ghc-wasm (installed by .devcontainer/post-create.sh).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# shellcheck disable=SC1091
+source "$HOME/.ghc-wasm/env"
+
+cd "$ROOT"
+exec wasm32-wasi-cabal --project-file=cabal.project.wasm --builddir=dist-wasm "$@"

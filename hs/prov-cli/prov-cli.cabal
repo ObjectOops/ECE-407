@@ -1,0 +1,27 @@
+cabal-version:      3.0
+name:               prov-cli
+version:            0.1.0.0
+synopsis:           Blind provenance signatures: the prov command-line tool
+description:
+  Native front-end: one subcommand per party action, the TCP transport for
+  issuance, file and JSON I/O, and `prov attack` for the adversary scenarios.
+  Native only (depends on network).
+license:            MIT
+license-file:       LICENSE
+author:             Alex Yao
+category:           Cryptography
+build-type:         Simple
+
+executable prov
+  default-language: GHC2021
+  ghc-options:      -Wall -threaded -rtsopts
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:
+    , base                  ^>=4.20
+    , prov-core
+    , prov-adversary
+    , aeson                 ^>=2.2
+    , bytestring            ^>=0.12
+    , network               ^>=3.2
+    , optparse-applicative  ^>=0.19

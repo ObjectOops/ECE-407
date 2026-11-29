@@ -1,0 +1,43 @@
+cabal-version:      3.0
+name:               prov-adversary
+version:            0.1.0.0
+synopsis:           Blind provenance signatures: adversary scenarios
+description:
+  Malicious-party scenarios that demonstrate the protocol's security goals
+  (spec §2.1) and its known limitations (spec §11). Each scenario reuses the
+  honest steps from prov-core and substitutes the adversarial ones. Shared by
+  the prov CLI, the web demo and the test suite. Builds natively and for
+  wasm32-wasi.
+license:            MIT
+license-file:       LICENSE
+author:             Alex Yao
+category:           Cryptography
+build-type:         Simple
+
+common shared
+  default-language: GHC2021
+  ghc-options:      -Wall
+  build-depends:    base ^>=4.20
+
+library
+  import:           shared
+  hs-source-dirs:   src
+  exposed-modules:
+    Prov.Adversary.Scenario
+    Prov.Adversary.Registry
+    Prov.Adversary.Bob
+    Prov.Adversary.Alice
+    Prov.Adversary.Linking
+    Prov.Adversary.Forgery
+  build-depends:
+    , prov-core
+    , bytestring  ^>=0.12
+    , text        ^>=2.1
+
+test-suite prov-adversary-test
+  import:           shared
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
+  main-is:          Main.hs
+  build-depends:
+    , prov-adversary

@@ -1,0 +1,31 @@
+cabal-version:      3.0
+name:               prov-web
+version:            0.1.0.0
+synopsis:           Blind provenance signatures: wasm reactor for the web demo
+description:
+  WASI reactor module exposing prov-core and prov-adversary to JavaScript via
+  the GHC wasm backend's JSFFI. Built only with wasm32-wasi-ghc (see
+  scripts/build-web.sh). Exported functions must also be listed in the --export
+  linker flag below.
+license:            MIT
+license-file:       LICENSE
+author:             Alex Yao
+category:           Cryptography
+build-type:         Simple
+
+executable prov-web
+  default-language: GHC2021
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:
+    , base              ^>=4.20
+    , prov-core
+    , prov-adversary
+    , bytestring        ^>=0.12
+  if arch(wasm32)
+    build-depends:  ghc-experimental
+    ghc-options:    -Wall -no-hs-main -optl-mexec-model=reactor
+    -- Add each `foreign export javascript` name here, comma-separated:
+    --   "-optl-Wl,--export=name1,--export=name2"
+  else
+    buildable:      False

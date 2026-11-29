@@ -1,0 +1,18 @@
+{
+  "name": "prov-web-demo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Static in-browser demo of blind provenance signatures",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "../scripts/build-web.sh"
+  },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "pyodide": "314.0.8"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

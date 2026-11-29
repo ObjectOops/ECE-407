@@ -1,7 +1,16 @@
 {
-	"name": "Python 3 + Haskell",
-	"image": "mcr.microsoft.com/devcontainers/python:3-3.15-trixie",
+	"name": "Python 3 + Haskell + Node",
+	"image": "mcr.microsoft.com/devcontainers/python:3-3.14-trixie",
 	"features": {
-		"ghcr.io/devcontainers-extra/features/haskell:2": {}
-	}
+		"ghcr.io/devcontainers-extra/features/haskell:2": {
+			"ghcVersion": "9.10.3"
+		},
+		"ghcr.io/devcontainers/features/node:2": {}
+	},
+	// Keep Claude Code's sessions, memory and settings on the persistent /workspaces
+	// disk (outside the repo), so they survive container rebuilds.
+	"containerEnv": {
+		"CLAUDE_CONFIG_DIR": "/workspaces/.claude-config"
+	},
+	"postCreateCommand": "bash .devcontainer/post-create.sh"
 }

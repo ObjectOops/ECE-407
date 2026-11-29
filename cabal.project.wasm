@@ -1,0 +1,12 @@
+-- wasm32-wasi build for the web demo. Use with the ghc-wasm-meta toolchain:
+--   source ~/.ghc-wasm/env
+--   wasm32-wasi-cabal --project-file=cabal.project.wasm --builddir=dist-wasm build all
+-- prov-cli is excluded because `network` does not build for wasm.
+
+packages:
+  hs/prov-core
+  hs/prov-adversary
+  hs/prov-web
+
+index-state: hackage.haskell.org 2026-11-28T00:00:00Z
+tests: True
