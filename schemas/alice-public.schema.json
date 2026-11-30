@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alice-public.schema.json",
+  "title": "Alice's published key file (spec §4): the profile and her RSA public key",
+  "type": "object",
+  "required": ["profile", "public_key"],
+  "additionalProperties": false,
+  "properties": {
+    "profile": { "$ref": "common.schema.json#/$defs/profile" },
+    "public_key": { "$ref": "public-key.schema.json" }
+  }
+}

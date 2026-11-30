@@ -27,7 +27,7 @@ import numpy as np
 
 from .canon import image_hash
 from .geometry import Candidate, candidates
-from .payload import Sidecar, decode_payload, payload_bits
+from .payload import Payload, Sidecar, decode_payload, payload_bits
 from .phash import DEFAULT_TAU, fingerprint, hamming
 from .watermark import Watermarker, default_watermarker
 
@@ -47,6 +47,7 @@ class VerifyReport:
     candidate: Optional[str] = None   # the geometry correction that verified
     distance: Optional[int] = None    # pHash distance, robust check only
     candidates_tried: int = 0
+    payload: Optional[Payload] = None  # the verified watermark payload, robust check only
 
 
 def strong_check(rgb: np.ndarray, sidecar: Sidecar, check: SignatureCheck) -> bool:
@@ -83,6 +84,7 @@ def verify(
             continue
         log(f"robust check: the watermark payload verifies after '{cand.name}' ({report.candidates_tried} candidates tried)")
         report.candidate = cand.name
+        report.payload = p
         report.distance = hamming(p.f, fingerprint(corrected))
         if report.distance <= tau:
             log(f"pHash distance {report.distance} ≤ τ = {tau}: the image looks like the witnessed one")

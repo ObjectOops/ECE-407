@@ -17,6 +17,11 @@ executable prov
   ghc-options:      -Wall -threaded -rtsopts
   hs-source-dirs:   app
   main-is:          Main.hs
+  other-modules:
+    DevTools
+    Files
+    Parties
+    Tcp
   build-depends:
     , base                  ^>=4.20
     , prov-core
@@ -28,3 +33,4 @@ executable prov
     , bytestring            ^>=0.12
     , network               ^>=3.2
     , optparse-applicative  ^>=0.19
+    , text                  ^>=2.1

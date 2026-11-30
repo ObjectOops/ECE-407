@@ -1,142 +1,137 @@
--- | The @prov@ executable: subcommands for each party, TCP transport, file and JSON I/O,
--- and @prov attack@ for the adversary scenarios.
+-- | The @prov@ executable: one subcommand per party action, the TCP
+-- transport for issuance, file and JSON I/O (implementation notes §2), and
+-- developer tools. @prov attack@ for the adversary scenarios arrives in M8.
 --
--- Implemented so far (M1): @prov testvectors@. The party subcommands
--- arrive in M7.
+-- A typical local run (see the README walkthrough):
+--
+-- > prov alice-keygen --profile dev --key alice.key.json --public alice.pub.json
+-- > prov charlie-keygen --profile dev --out charlie.json        # prints R_C
+-- > prov alice-tree --profile dev --root <R_C> --out tree.json
+-- > prov alice-serve --key alice.key.json --tree tree.json --port 4070 --iknp
+-- > prov charlie-sign --charlie charlie.json --tree tree.json --h-i <hex> --f <hex> --out witness.json
+-- > prov bob-issue --public alice.pub.json --tree tree.json --witness witness.json --port 4070 --iknp --out sig.json
 module Main (main) where
 
-import Data.Aeson.Encode.Pretty (Config (..), defConfig, encodePretty', Indent (Spaces))
-import qualified Data.ByteString as B
-import qualified Data.ByteString.Char8 as BC
-import qualified Data.ByteString.Lazy.Char8 as BL
+import qualified Data.Text as T
 import Options.Applicative
-import System.Directory (createDirectoryIfMissing)
-import System.FilePath ((</>))
 
-import Control.Monad (forM_)
-import Data.IORef
-import GHC.Clock (getMonotonicTime)
-import Text.Printf (printf)
-
-import Prov.Circuit.Eval (evalCircuit)
-import Prov.Circuit.Netlist (countGates, gcAnd, gcInv, gcXor, netlistHash)
-import Prov.Circuit.Provenance (bobInputBits, decodeOutput, provenanceCircuit)
-import Prov.Circuit.Sha256 (Sha256Circuit, loadSha256Circuit)
-import Prov.Garble.Evaluate (Evaluation (..), evaluate)
-import Prov.Garble.Garble (Garbling (..), Scheme (..), decodeOutputs, garble)
-import Prov.Garble.Labels (xorL)
-import Prov.Crypto.Random (systemRng)
-import Prov.OT (OTMode (..), otReceive, otSend)
-import Prov.OT.Group (Group (..), generateGroup, groupSeedLabel, otGroup)
-import Prov.Crypto.Hash (imageHash)
-import Prov.Protocol.Alice (AliceConfig (..), honestAlice)
-import Prov.Protocol.Bob (BobConfig (..), BobResult (..), honestBob)
-import Prov.Protocol.Channel (runParties)
-import Prov.Protocol.Issuance (IssuanceOutcome (..), issueInMemory)
-import Prov.Protocol.Messages (noProgress)
-import Prov.Sig.FDH (verifyDigest)
-import Prov.Wire (Witness (..))
-import Prov.Profile (dev)
-import Prov.Sig.Merkle (authPath, treeRoot)
-import Prov.Sig.RSA (PrivateKey (..))
-import Prov.TestVectors (Fixture (..), fixture, testVectors)
+import DevTools
+import Parties
+import Prov.Garble.Garble (Scheme (..))
+import Prov.OT (OTMode (..))
+import Prov.Profile (Profile, profileByName)
+import Prov.Wire (hexDecode)
 
 data Command
   = TestVectors FilePath FilePath
   | Bench FilePath
   | OTGroup
+  | AliceKeygen Profile FilePath FilePath
+  | CharlieKeygen Profile FilePath
+  | AliceTree Profile Int [String] FilePath
+  | CharlieSign FilePath FilePath String String FilePath
+  | AliceServe FilePath ServeOptions
+  | BobIssue FilePath IssueOptions
+  | VerifySig FilePath
+  | CircuitInfo FilePath FilePath FilePath (Maybe FilePath)
 
-commandParser :: Parser Command
-commandParser =
-  hsubparser
-    ( command
-        "testvectors"
-        ( info
-            ( TestVectors
-                <$> strOption (long "out" <> metavar "DIR" <> value "testvectors" <> showDefault <> help "Directory to write the vector files into")
-                <*> circuitOption
-            )
-            (progDesc "Regenerate the known-answer test vectors (deterministic)")
-        )
-        <> command
-          "ot-group"
-          ( info
-              (pure OTGroup)
-              (progDesc "Re-derive the Chou-Orlandi Schnorr group from its public seed label")
-          )
-        <> command
-          "bench"
-          ( info
-              (Bench <$> circuitOption)
-              (progDesc "Time the circuit phases on the dev test fixture (run with +RTS -s for memory)")
-          )
-    )
+profileOption :: Parser Profile
+profileOption =
+  option
+    (maybeReader profileByName)
+    (long "profile" <> metavar "dev|poc|full" <> value' "dev" <> help "Parameter profile (spec §3.6); dev and poc are toy sizes")
+  where
+    value' name = maybe mempty value (profileByName name) <> showDefaultWith (const name)
 
 circuitOption :: Parser FilePath
 circuitOption = strOption (long "sha256-circuit" <> metavar "FILE" <> value "circuits/sha256.txt" <> showDefault <> help "The vendored Bristol SHA-256 circuit")
 
-loadSha :: FilePath -> IO Sha256Circuit
-loadSha path = B.readFile path >>= either (fail . ((path <> ": ") <>)) pure . loadSha256Circuit
+settingsOptions :: Parser Settings
+settingsOptions =
+  Settings
+    <$> flag HalfGates PointPermute (long "point-permute" <> help "Garble with 4-row point-and-permute tables instead of half-gates")
+    <*> flag BaseOT Extension (long "iknp" <> help "Use IKNP OT extension (with the KOS check) instead of one Chou-Orlandi OT per input bit")
 
--- | Time a phase and print how long it took.
-timed :: String -> IO a -> IO a
-timed name act = do
-  t0 <- getMonotonicTime
-  x <- act
-  t1 <- getMonotonicTime
-  printf "%-40s %7.2f s\n" name (t1 - t0)
-  pure x
+file :: String -> String -> Parser FilePath
+file name helpText = strOption (long name <> metavar "FILE" <> help helpText)
 
-bench :: Sha256Circuit -> IO ()
-bench sha = do
-  fx <- fixture dev
-  let pk = skPublic (fxAlice fx)
-      c = provenanceCircuit sha dev pk (treeRoot (fxMembership fx))
-      bits = bobInputBits dev (fxMessage fx) (fxCharlieSig fx) 0 (authPath (fxMembership fx) 0) (fxR fx)
-  counts <- timed "count gates" (countGates c)
-  printf "  AND %d, XOR %d, INV %d\n" (gcAnd counts) (gcXor counts) (gcInv counts)
-  _ <- timed "plaintext evaluation" (evalCircuit c bits >>= \o -> length o `seq` pure ())
-  _ <- timed "netlist hash" (netlistHash c)
-  let w = Witness "dev" (imageHash (BC.pack "example")) (B.replicate 8 0x5a) (fxMessage fx) (fxCharlieSig fx) 0 (authPath (fxMembership fx) 0)
-  forM_ [(HalfGates, Extension), (HalfGates, BaseOT)] $ \(scheme, mode) -> do
-    let aCfg = AliceConfig (fxAlice fx) c scheme mode systemRng noProgress
-        bCfg = BobConfig dev pk c scheme mode systemRng noProgress
-    IssuanceOutcome ra rb <- timed ("issuance, " <> show scheme <> ", " <> show mode) (issueInMemory aCfg honestAlice bCfg honestBob w)
-    either (fail . show) (const (pure ())) ra
-    either (fail . show) (\res -> printf "  sigma verifies: %s\n" (show (verifyDigest pk (fxMessage fx) (bobSignature res)))) rb
-  let nOT = length bits
-      pairs = [(B.replicate 16 0, B.replicate 16 1) | _ <- bits]
-  forM_ [Extension, BaseOT] $ \mode -> do
-    (ra, rb) <- timed (show mode <> ": " <> show nOT <> " OTs") (runParties (\ch -> otSend mode systemRng ch pairs) (\ch -> otReceive mode systemRng ch bits))
-    either (fail . show) pure ra
-    either (fail . show) (\got -> printf "  receiver got the chosen messages: %s\n" (show (got == [if b then B.replicate 16 1 else B.replicate 16 0 | b <- bits]))) rb
-  forM_ [HalfGates, PointPermute] $ \scheme -> do
-    _ <- timed (show scheme <> ": garble (tables discarded)") (garble scheme (B.replicate 32 1) c (\_ -> pure ()))
-    ref <- newIORef []
-    g <- timed (show scheme <> ": garble (tables kept)") (garble scheme (B.replicate 32 1) c (\ch -> modifyIORef' ref (ch :)))
-    chunks <- reverse <$> readIORef ref
-    printf "  tables: %d MB\n" (sum (map B.length chunks) `div` 1000000)
-    src <- newIORef chunks
-    let source = atomicModifyIORef' src (\cs -> case cs of (x : xs) -> (xs, x); [] -> ([], B.empty))
-        ins = zipWith (\w0 b -> if b then xorL w0 (gDelta g) else w0) (gInputs g) bits
-    e <- timed (show scheme <> ": evaluate") (evaluate scheme c ins source)
-    print (decodeOutput <$> decodeOutputs (gDelta g) (gOutputs g) (eOutputs e))
+commandParser :: Parser Command
+commandParser =
+  hsubparser
+    ( cmd "alice-keygen" "Generate Alice's RSA key (e = 3)" (AliceKeygen <$> profileOption <*> file "key" "Private key file to write" <*> file "public" "Public key file to write")
+        <> cmd "charlie-keygen" "Generate a Charlie key tree; prints its root R_C" (CharlieKeygen <$> profileOption <*> file "out" "Charlie's private state file to write")
+        <> cmd
+          "alice-tree"
+          "Build and write the membership tree T for the given Charlie roots"
+          ( AliceTree <$> profileOption
+              <*> option auto (long "epoch" <> metavar "N" <> value 0 <> showDefault <> help "Epoch number")
+              <*> some (strOption (long "root" <> metavar "HEX" <> help "A Charlie root R_C (repeat for each witness)"))
+              <*> file "out" "Tree file to write"
+          )
+        <> cmd
+          "charlie-sign"
+          "Witness an image: sign m = trunc_n H(06 || h_I || f) with the next one-time key"
+          ( CharlieSign <$> file "charlie" "Charlie's state file (its leaf counter is updated)" <*> file "tree" "The membership tree"
+              <*> strOption (long "h-i" <> metavar "HEX" <> help "h_I, 32 bytes")
+              <*> strOption (long "f" <> metavar "HEX" <> help "the pHash f, 8 bytes")
+              <*> file "out" "Witness file to write"
+          )
+        <> cmd
+          "alice-serve"
+          "Serve issuance sessions over TCP (prints 'listening on HOST:PORT' when ready)"
+          ( AliceServe <$> circuitOption
+              <*> ( ServeOptions <$> file "key" "Alice's private key" <*> file "tree" "The membership tree"
+                      <*> strOption (long "host" <> value "127.0.0.1" <> showDefault)
+                      <*> option auto (long "port" <> value 4070 <> showDefault <> help "0 picks a free port")
+                      <*> settingsOptions
+                      <*> switch (long "once" <> help "Serve one session, then exit (non-zero if it failed)")
+                  )
+          )
+        <> cmd
+          "bob-issue"
+          "Obtain Alice's blind signature on a witnessed message, over TCP"
+          ( BobIssue <$> circuitOption
+              <*> ( IssueOptions <$> file "public" "Alice's public key" <*> file "tree" "The membership tree" <*> file "witness" "Charlie's witness"
+                      <*> strOption (long "host" <> value "127.0.0.1" <> showDefault)
+                      <*> option auto (long "port" <> value 4070 <> showDefault)
+                      <*> settingsOptions
+                      <*> file "out" "Signature file to write"
+                  )
+          )
+        <> cmd "verify-sig" "Check signatures given as JSON lines {h_i, f, sigma} on stdin" (VerifySig <$> file "public" "Alice's public key")
+        <> cmd
+          "circuit"
+          "Describe the published circuit C_{N,T}: its netlist hash and size (optionally write the netlist)"
+          ( CircuitInfo <$> circuitOption <*> file "public" "Alice's public key" <*> file "tree" "The membership tree"
+              <*> optional (file "emit" "Write the Bristol Fashion netlist here")
+          )
+        <> cmd
+          "testvectors"
+          "Regenerate the known-answer test vectors (deterministic)"
+          (TestVectors <$> strOption (long "out" <> metavar "DIR" <> value "testvectors" <> showDefault <> help "Directory to write the vector files into") <*> circuitOption)
+        <> cmd "ot-group" "Re-derive the Chou-Orlandi Schnorr group from its public seed label" (pure OTGroup)
+        <> cmd "bench" "Time the circuit, OT, garbling and issuance phases on the dev test fixture" (Bench <$> circuitOption)
+    )
+  where
+    cmd name desc p = command name (info p (progDesc desc))
 
 main :: IO ()
 main = do
-  cmd <- execParser (info (commandParser <**> helper) (fullDesc <> progDesc "Blind provenance signatures (see SPEC.md)"))
-  case cmd of
+  c <- execParser (info (commandParser <**> helper) (fullDesc <> progDesc "Blind provenance signatures (see SPEC.md)"))
+  case c of
+    TestVectors dir shaPath -> loadSha shaPath >>= testVectorsCmd dir
     Bench shaPath -> loadSha shaPath >>= bench
-    OTGroup -> do
-      gr <- generateGroup groupSeedLabel 2048 256
-      printf "p = 0x%x\nq = 0x%x\ng = 0x%x\nmatches otGroup: %s\n" (grP gr) (grQ gr) (grG gr) (show (gr == otGroup))
-    TestVectors dir shaPath -> do
-      sha <- loadSha shaPath
-      createDirectoryIfMissing True dir
-      vectors <- testVectors sha
-      mapM_
-        ( \(name, v) -> do
-            BL.writeFile (dir </> name) (encodePretty' defConfig {confIndent = Spaces 2, confCompare = compare} v <> BL.pack "\n")
-            putStrLn ("wrote " <> (dir </> name))
-        )
-        vectors
+    OTGroup -> otGroupCmd
+    AliceKeygen p key pub -> aliceKeygen p key pub
+    CharlieKeygen p out -> charlieKeygen p out
+    AliceTree p epoch roots out -> mapM (unhex "--root") roots >>= \rs -> aliceTree p epoch rs out
+    CharlieSign ch tree hI f out -> do
+      hI' <- unhex "--h-i" hI
+      f' <- unhex "--f" f
+      charlieSign ch tree hI' f' out
+    AliceServe shaPath o -> loadSha shaPath >>= \sha -> aliceServe sha o
+    BobIssue shaPath o -> loadSha shaPath >>= \sha -> bobIssue sha o
+    VerifySig pub -> verifySig pub
+    CircuitInfo shaPath pub tree emit -> loadSha shaPath >>= \sha -> circuitInfo sha pub tree emit
+  where
+    unhex what s = either (\e -> fail (what <> ": " <> e)) pure (hexDecode (T.pack s))

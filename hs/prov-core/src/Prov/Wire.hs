@@ -27,6 +27,8 @@ module Prov.Wire
   , Sidecar (..)
   , sidecarSinglePass
   , sidecarTwoPass
+  , AlicePublic (..)
+  , IssuedSignature (..)
   ) where
 
 import Data.Aeson
@@ -173,3 +175,33 @@ instance FromJSON Sidecar where
     f <- unHex <$> o .: "f"
     s <- unHex <$> o .: "sigma"
     if B.length f /= 8 then fail "sidecar: f must be 8 bytes" else pure (Sidecar v f s)
+
+-- | Alice's published key file: the profile and @(N, e)@ (spec §4 step 1).
+-- Verifiers need the profile to know @n@, the digest length.
+data AlicePublic = AlicePublic
+  { apProfile :: String
+  , apKey     :: PublicKey
+  }
+  deriving (Eq, Show)
+
+instance ToJSON AlicePublic where
+  toJSON a = object ["profile" .= apProfile a, "public_key" .= apKey a]
+
+instance FromJSON AlicePublic where
+  parseJSON = withObject "AlicePublic" $ \o -> AlicePublic <$> o .: "profile" <*> o .: "public_key"
+
+-- | The result of an issuance, as @prov bob-issue@ writes it: the message
+-- and Alice's unblinded signature @σ@ (big-endian, @⌈k/8⌉@ bytes).
+data IssuedSignature = IssuedSignature
+  { isProfile :: String
+  , isMessage :: ByteString
+  , isSigma   :: ByteString
+  }
+  deriving (Eq, Show)
+
+instance ToJSON IssuedSignature where
+  toJSON s = object ["profile" .= isProfile s, "m" .= Hex (isMessage s), "sigma" .= Hex (isSigma s)]
+
+instance FromJSON IssuedSignature where
+  parseJSON = withObject "IssuedSignature" $ \o ->
+    IssuedSignature <$> o .: "profile" <*> (unHex <$> o .: "m") <*> (unHex <$> o .: "sigma")

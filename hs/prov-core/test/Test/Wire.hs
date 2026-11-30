@@ -39,6 +39,8 @@ tests =
         roundTrip (Witness "dev" hI f m (charlieSign key 3 m) 1 [B.replicate 16 9, B.replicate 16 8])
         roundTrip (membershipPublic 4 (buildTree (replicate 4 (B.replicate 16 0))))
         roundTrip (Sidecar sidecarSinglePass f (B.replicate 16 7))
+        roundTrip (AlicePublic "dev" (PublicKey 0x0102 3 128))
+        roundTrip (IssuedSignature "dev" m (B.replicate 16 3))
     , testCase "sigma_C in lamport.dev.json decodes and verifies" $ do
         v <- readRepoJSON "testvectors/lamport.dev.json"
         let parsed = flip parseEither v $ withObject "vector" $ \o -> do

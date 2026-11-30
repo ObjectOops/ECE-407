@@ -1,25 +1,225 @@
 """Command-line interface. Orchestrates the ``prov`` executable via subprocess and
 JSON (implementation notes §3.1). The only module that touches files or processes.
 
-Commands so far:
+Commands:
+- ``sign IMAGE``: Charlie witnesses the image, Bob obtains Alice's blind
+  signature from a running ``prov alice-serve``, and the outputs are written:
+  the image with its sidecar (EXACT) and the watermarked copy (PERCEPTUAL).
+  ``--two-pass`` adds a second issuance so the watermarked copy also gets an
+  EXACT sidecar (spec §8.2).
+- ``verify IMAGE [--sidecar S]``: EXACT, PERCEPTUAL or NONE (spec §9).
+- ``transplant SOURCE TARGET``: copy a signed image's watermark payload onto
+  another image, then verify the result (a different-looking target gives
+  NONE; a light edit of the source gives PERCEPTUAL, spec §11.1).
 - ``testvectors``: write testvectors/image.png and image.json.
 - ``calibrate DIR``: measure pHash distances and watermark reliability on a
   folder of photos, and recommend τ (see calibrate.py).
+
+The Haskell executable is found through the ``PROV_BIN`` environment
+variable, or else with ``cabal list-bin prov`` in the repository.
+
+In this POC one tool plays both Charlie and Bob in ``sign``: it computes
+h_I and f (Charlie computes them himself, spec §5) and calls
+``prov charlie-sign`` with Charlie's state file, then ``prov bob-issue``.
 """
 
 import argparse
 import hashlib
 import json
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from PIL import Image
 
 from .canon import canonical_pixels, image_hash, to_rgb_array
-from .phash import fingerprint
+from .payload import VER_SINGLE_PASS, VER_TWO_PASS, Payload, Sidecar, encode_payload
+from .phash import DEFAULT_TAU, fingerprint
 from .synthetic import synthetic_image
+from .verify import verify
+from .watermark import default_watermarker
 
 REPO = Path(__file__).resolve().parents[2]
+SHA256_CIRCUIT = REPO / "circuits" / "sha256.txt"
+
+
+# The prov executable -------------------------------------------------------------
+
+
+class ProvError(RuntimeError):
+    pass
+
+
+def find_prov() -> str:
+    env = os.environ.get("PROV_BIN")
+    if env:
+        return env
+    try:
+        out = subprocess.run(["cabal", "list-bin", "-v0", "prov"], cwd=REPO, capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise ProvError("cannot find the prov executable: set PROV_BIN or build it with `cabal build prov`") from e
+    path = out.stdout.strip()
+    if not Path(path).is_file():
+        raise ProvError(f"prov is not built yet ({path}); run `cabal build prov`")
+    return path
+
+
+class Prov:
+    """Runs ``prov`` subcommands."""
+
+    def __init__(self, binary: Optional[str] = None):
+        self.binary = binary or find_prov()
+
+    def run(self, *args: str) -> str:
+        r = subprocess.run([self.binary, *args], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise ProvError(f"prov {args[0]} failed:\n{r.stderr.strip()}")
+        return r.stdout
+
+    def checker(self, public: Path) -> "SignatureChecker":
+        return SignatureChecker(self.binary, public)
+
+
+class SignatureChecker:
+    """A long-running ``prov verify-sig``: call it with (h_I, f, σ)."""
+
+    def __init__(self, binary: str, public: Path):
+        self.proc = subprocess.Popen(
+            [binary, "verify-sig", "--public", str(public)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+        )
+
+    def __call__(self, h_i: bytes, f: bytes, sigma: bytes) -> bool:
+        self.proc.stdin.write(json.dumps({"h_i": h_i.hex(), "f": f.hex(), "sigma": sigma.hex()}) + "\n")
+        self.proc.stdin.flush()
+        answer = json.loads(self.proc.stdout.readline())
+        if "error" in answer:
+            raise ProvError(answer["error"])
+        return bool(answer["valid"])
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.stdin.close()
+            self.proc.wait()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+@dataclass
+class AlicePublic:
+    profile: str
+    k: int
+
+    @staticmethod
+    def load(path: Path) -> "AlicePublic":
+        obj = json.loads(Path(path).read_text())
+        return AlicePublic(obj["profile"], int(obj["public_key"]["k"]))
+
+
+# Signing ---------------------------------------------------------------------------
+
+
+@dataclass
+class Issuer:
+    """Everything needed to witness and issue: Charlie's files and Alice's address."""
+
+    prov: Prov
+    public: Path
+    tree: Path
+    charlie: Path
+    host: str = "127.0.0.1"
+    port: int = 4070
+    iknp: bool = False
+    point_permute: bool = False
+
+    def issue(self, h_i: bytes, f: bytes) -> bytes:
+        """Charlie signs m for (h_I, f); Bob obtains σ. Returns σ."""
+        with tempfile.TemporaryDirectory() as tmp:
+            witness, sig = Path(tmp) / "witness.json", Path(tmp) / "sig.json"
+            self.prov.run("charlie-sign", "--charlie", str(self.charlie), "--tree", str(self.tree),
+                          "--h-i", h_i.hex(), "--f", f.hex(), "--out", str(witness))
+            args = ["bob-issue", "--public", str(self.public), "--tree", str(self.tree), "--witness", str(witness),
+                    "--host", self.host, "--port", str(self.port), "--out", str(sig), "--sha256-circuit", str(SHA256_CIRCUIT)]
+            if self.iknp:
+                args.append("--iknp")
+            if self.point_permute:
+                args.append("--point-permute")
+            self.prov.run(*args)
+            return bytes.fromhex(json.loads(sig.read_text())["sigma"])
+
+
+def save_png(rgb, path: Path):
+    Image.fromarray(rgb).save(path, optimize=False)
+
+
+def sign_image(image: Path, out_dir: Path, issuer: Issuer, two_pass: bool = False) -> dict:
+    """Witness, issue and write the outputs (spec §5, §7, §8). Returns the paths written."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    k = AlicePublic.load(issuer.public).k
+    rgb = to_rgb_array(Image.open(image))
+    h_i, f = image_hash(rgb), fingerprint(rgb)
+    ver = VER_TWO_PASS if two_pass else VER_SINGLE_PASS
+
+    # First pass: sigma_1 on m_1 = trunc_n H(06 || h_I || f).
+    sigma1 = issuer.issue(h_i, f)
+    stem = image.stem
+    original = out_dir / image.name
+    if original.resolve() != image.resolve():
+        shutil.copyfile(image, original)
+    sidecar = out_dir / f"{stem}.sidecar.json"
+    sidecar.write_text(Sidecar(ver, f, sigma1).to_json())
+
+    # The watermarked copy carries P = ver || h_I || f || sigma_1.
+    marked = default_watermarker().embed(rgb, encode_payload(Payload(ver, h_i, f, sigma1), k))
+    watermarked = out_dir / f"{stem}.wm.png"
+    save_png(marked, watermarked)
+    written = {"image": str(original), "sidecar": str(sidecar), "watermarked": str(watermarked)}
+
+    if two_pass:
+        # Charlie checks sigma_1, embeds himself (above), and signs m_2 for the
+        # watermarked pixels; Bob runs a second issuance (spec §8.2).
+        with issuer.prov.checker(issuer.public) as check:
+            if not check(h_i, f, sigma1):
+                raise ProvError("sigma_1 does not verify; Charlie refuses the second pass")
+        marked_back = to_rgb_array(Image.open(watermarked))  # exactly the saved pixels
+        sigma2 = issuer.issue(image_hash(marked_back), f)
+        wm_sidecar = out_dir / f"{stem}.wm.sidecar.json"
+        wm_sidecar.write_text(Sidecar(VER_TWO_PASS, f, sigma2).to_json())
+        written["watermarked_sidecar"] = str(wm_sidecar)
+    return written
+
+
+def verify_file(image: Path, public: Path, prov: Prov, sidecar: Optional[Path] = None, tau: int = DEFAULT_TAU):
+    rgb = to_rgb_array(Image.open(image))
+    k = AlicePublic.load(public).k
+    side = Sidecar.from_json(Path(sidecar).read_text()) if sidecar else None
+    with prov.checker(public) as check:
+        return verify(rgb, check, k, sidecar=side, tau=tau)
+
+
+def transplant(source: Path, target: Path, out: Path, public: Path, prov: Prov) -> dict:
+    """Move the source's watermark payload onto the target and verify the result."""
+    k = AlicePublic.load(public).k
+    found = verify_file(source, public, prov)
+    if found.payload is None:
+        raise ProvError(f"{source} carries no verifying watermark")
+    rgb = to_rgb_array(Image.open(target))
+    save_png(default_watermarker().embed(rgb, encode_payload(found.payload, k)), out)
+    return {"source": found, "result": verify_file(out, public, prov)}
+
+
+def report_dict(r) -> dict:
+    return {"outcome": r.outcome.value, "steps": r.steps, "candidate": r.candidate,
+            "phash_distance": r.distance, "candidates_tried": r.candidates_tried}
 
 IMAGE_VECTOR_SEED = 1
 IMAGE_VECTOR_SIZE = (96, 64)
@@ -72,16 +272,68 @@ def cmd_calibrate(args) -> int:
         print(f"need at least two photos in {args.photos} (see scripts/fetch-photos.sh)", file=sys.stderr)
         return 1
     report = run_calibration(photos, log=lambda s: print(s, file=sys.stderr))
-    text = json.dumps(report, indent=2)
+    text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(text + "\n")
     print(text)
     return 0
 
 
+def cmd_sign(args) -> int:
+    host, _, port = args.alice.rpartition(":")
+    issuer = Issuer(Prov(), Path(args.public), Path(args.tree), Path(args.charlie), host or "127.0.0.1", int(port),
+                    iknp=args.iknp, point_permute=args.point_permute)
+    print(json.dumps(sign_image(Path(args.image), Path(args.out_dir), issuer, two_pass=args.two_pass), indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_verify(args) -> int:
+    r = verify_file(Path(args.image), Path(args.public), Prov(), Path(args.sidecar) if args.sidecar else None, args.tau)
+    if args.json:
+        print(json.dumps(report_dict(r), indent=2, ensure_ascii=False))
+    else:
+        for step in r.steps:
+            print(f"  {step}")
+        print(r.outcome.value)
+    return 0
+
+
+def cmd_transplant(args) -> int:
+    res = transplant(Path(args.source), Path(args.target), Path(args.out), Path(args.public), Prov())
+    print(json.dumps({"source": report_dict(res["source"]), "result": report_dict(res["result"])}, indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m provimg", description="Image side of blind provenance signatures (see SPEC.md)")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("sign", help="witness an image and obtain Alice's blind signature")
+    p.add_argument("image")
+    p.add_argument("--public", required=True, help="Alice's public key file")
+    p.add_argument("--tree", required=True, help="the membership tree file")
+    p.add_argument("--charlie", required=True, help="Charlie's state file")
+    p.add_argument("--alice", default="127.0.0.1:4070", help="HOST:PORT of prov alice-serve (default 127.0.0.1:4070)")
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--two-pass", action="store_true", help="also give the watermarked copy an EXACT sidecar (spec §8.2)")
+    p.add_argument("--iknp", action="store_true", help="use IKNP OT extension (must match alice-serve)")
+    p.add_argument("--point-permute", action="store_true", help="4-row garbling (must match alice-serve)")
+    p.set_defaults(func=cmd_sign)
+
+    p = sub.add_parser("verify", help="verify an image: EXACT, PERCEPTUAL or NONE")
+    p.add_argument("image")
+    p.add_argument("--public", required=True, help="Alice's public key file")
+    p.add_argument("--sidecar", help="the image's sidecar file, if any")
+    p.add_argument("--tau", type=int, default=DEFAULT_TAU, help=f"pHash threshold (default {DEFAULT_TAU})")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("transplant", help="copy SOURCE's watermark payload onto TARGET and verify the result")
+    p.add_argument("source")
+    p.add_argument("target")
+    p.add_argument("--public", required=True)
+    p.add_argument("--out", required=True, help="where to write the target with the copied watermark (PNG)")
+    p.set_defaults(func=cmd_transplant)
 
     p = sub.add_parser("testvectors", help="write testvectors/image.png and image.json")
     p.add_argument("--out", default=str(REPO / "testvectors"))

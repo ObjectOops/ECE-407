@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "issued-signature.schema.json",
+  "title": "The result of one issuance (prov bob-issue): the message and Alice's unblinded signature",
+  "type": "object",
+  "required": ["profile", "m", "sigma"],
+  "additionalProperties": false,
+  "properties": {
+    "profile": { "$ref": "common.schema.json#/$defs/profile" },
+    "m": { "$ref": "common.schema.json#/$defs/hex", "description": "trunc_n H(06 || h_I || f), n/8 bytes" },
+    "sigma": { "$ref": "common.schema.json#/$defs/hex", "description": "sigma = FDH_N(m)^d mod N, big-endian, ceil(k/8) bytes" }
+  }
+}
