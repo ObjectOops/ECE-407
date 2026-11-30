@@ -10,16 +10,22 @@
 module Prov.Protocol.Channel
   ( Channel (..)
   , newChannelPair
+  , channelCapacity
   , ProtocolError (..)
   , protocolError
   , expectLength
   , runParties
+  , recording
+  , replayAgainst
   ) where
 
 import Control.Concurrent (forkIO, killThread)
+import Control.Concurrent.QSem
 import Control.Concurrent.Chan
 import Control.Concurrent.MVar
 import Control.Exception (Exception, SomeException, throwIO, toException, try)
+import Control.Monad (unless)
+import Data.IORef
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
 
@@ -29,11 +35,25 @@ data Channel = Channel
   }
 
 -- | Two connected endpoints: what one sends, the other receives, in order.
+--
+-- Each direction holds at most 'channelCapacity' unread messages; a sender
+-- that gets that far ahead waits. This keeps the garbler in step with the
+-- evaluator, so the garbled tables (64 KiB per message) never pile up in
+-- memory, even in the single-threaded wasm runtime.
 newChannelPair :: IO (Channel, Channel)
 newChannelPair = do
-  aToB <- newChan
-  bToA <- newChan
-  pure (Channel (writeChan aToB) (readChan bToA), Channel (writeChan bToA) (readChan aToB))
+  (sendAB, recvAB) <- boundedQueue
+  (sendBA, recvBA) <- boundedQueue
+  pure (Channel sendAB recvBA, Channel sendBA recvAB)
+  where
+    boundedQueue = do
+      q <- newChan
+      slots <- newQSem channelCapacity
+      pure (\m -> waitQSem slots >> writeChan q m, readChan q >>= \m -> signalQSem slots >> pure m)
+
+-- | Unread messages allowed per direction (64 × 64 KiB of tables = 4 MiB).
+channelCapacity :: Int
+channelCapacity = 64
 
 -- | The peer sent something malformed or failed a check.
 newtype ProtocolError = ProtocolError String
@@ -67,3 +87,42 @@ runParties partyA partyB = do
     Right rb@(Left _) -> killThread ta >> pure (cancelled, rb)
     Left ra -> takeMVar done >>= \second -> pure (ra, either (const cancelled) id second)
     Right rb -> takeMVar done >>= \second -> pure (either id (const cancelled) second, rb)
+
+-- | Wrap a channel so that it records every message sent and received.
+-- The action returns @(sent, received)@, each in order.
+recording :: Channel -> IO (Channel, IO ([ByteString], [ByteString]))
+recording ch = do
+  sentRef <- newIORef []
+  recvRef <- newIORef []
+  let ch' =
+        Channel
+          { send = \m -> modifyIORef' sentRef (m :) >> send ch m
+          , recv = recv ch >>= \m -> modifyIORef' recvRef (m :) >> pure m
+          }
+  pure (ch', (,) <$> (reverse <$> readIORef sentRef) <*> (reverse <$> readIORef recvRef))
+
+-- | Replay a party against a recorded transcript: the party's 'recv' returns
+-- @incoming@ in order, and every message it sends must equal the next one
+-- of @expected@. True if the party finishes having consumed both lists
+-- exactly. Used by Bob's JKO check to re-run Alice's (deterministic) side
+-- of the OT from her revealed seed.
+replayAgainst :: [ByteString] -> [ByteString] -> (Channel -> IO ()) -> IO Bool
+replayAgainst incoming expected party = do
+  inRef <- newIORef incoming
+  outRef <- newIORef expected
+  let pop ref what = do
+        xs <- readIORef ref
+        case xs of
+          (x : rest) -> writeIORef ref rest >> pure x
+          [] -> protocolError ("replay: no more " <> what)
+      ch =
+        Channel
+          { recv = pop inRef "incoming messages"
+          , send = \m -> do
+              e <- pop outRef "expected messages"
+              unless (m == e) (protocolError "replay: a message differs from the transcript")
+          }
+  r <- try (party ch) :: IO (Either SomeException ())
+  restIn <- readIORef inRef
+  restOut <- readIORef outRef
+  pure (either (const False) (const True) r && null restIn && null restOut)

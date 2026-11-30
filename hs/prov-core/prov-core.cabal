@@ -53,6 +53,7 @@ library
     Prov.Protocol.Alice
     Prov.Protocol.Bob
     Prov.Protocol.Charlie
+    Prov.Protocol.Issuance
     Prov.Wire
     Prov.TestVectors
   build-depends:
@@ -81,6 +82,7 @@ test-suite prov-core-test
     Test.Circuit
     Test.Garble
     Test.OT
+    Test.Issuance
   build-depends:
     , prov-core
     , aeson

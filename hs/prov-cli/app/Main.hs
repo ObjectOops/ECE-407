@@ -7,6 +7,7 @@ module Main (main) where
 
 import Data.Aeson.Encode.Pretty (Config (..), defConfig, encodePretty', Indent (Spaces))
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Char8 as BC
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Options.Applicative
 import System.Directory (createDirectoryIfMissing)
@@ -27,7 +28,14 @@ import Prov.Garble.Labels (xorL)
 import Prov.Crypto.Random (systemRng)
 import Prov.OT (OTMode (..), otReceive, otSend)
 import Prov.OT.Group (Group (..), generateGroup, groupSeedLabel, otGroup)
+import Prov.Crypto.Hash (imageHash)
+import Prov.Protocol.Alice (AliceConfig (..), honestAlice)
+import Prov.Protocol.Bob (BobConfig (..), BobResult (..), honestBob)
 import Prov.Protocol.Channel (runParties)
+import Prov.Protocol.Issuance (IssuanceOutcome (..), issueInMemory)
+import Prov.Protocol.Messages (noProgress)
+import Prov.Sig.FDH (verifyDigest)
+import Prov.Wire (Witness (..))
 import Prov.Profile (dev)
 import Prov.Sig.Merkle (authPath, treeRoot)
 import Prov.Sig.RSA (PrivateKey (..))
@@ -89,6 +97,13 @@ bench sha = do
   printf "  AND %d, XOR %d, INV %d\n" (gcAnd counts) (gcXor counts) (gcInv counts)
   _ <- timed "plaintext evaluation" (evalCircuit c bits >>= \o -> length o `seq` pure ())
   _ <- timed "netlist hash" (netlistHash c)
+  let w = Witness "dev" (imageHash (BC.pack "example")) (B.replicate 8 0x5a) (fxMessage fx) (fxCharlieSig fx) 0 (authPath (fxMembership fx) 0)
+  forM_ [(HalfGates, Extension), (HalfGates, BaseOT)] $ \(scheme, mode) -> do
+    let aCfg = AliceConfig (fxAlice fx) c scheme mode systemRng noProgress
+        bCfg = BobConfig dev pk c scheme mode systemRng noProgress
+    IssuanceOutcome ra rb <- timed ("issuance, " <> show scheme <> ", " <> show mode) (issueInMemory aCfg honestAlice bCfg honestBob w)
+    either (fail . show) (const (pure ())) ra
+    either (fail . show) (\res -> printf "  sigma verifies: %s\n" (show (verifyDigest pk (fxMessage fx) (bobSignature res)))) rb
   let nOT = length bits
       pairs = [(B.replicate 16 0, B.replicate 16 1) | _ <- bits]
   forM_ [Extension, BaseOT] $ \mode -> do

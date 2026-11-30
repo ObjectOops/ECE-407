@@ -98,7 +98,7 @@ Tags `0x09`–`0x0B` are used only outside the circuit, so the circuit-friendlin
 ## 3.4 Garbled circuits, OT, commitment
 
 - **Garbling:** Yao with point-and-permute and free-XOR, using **half-gates** (Zahur-Rosulek-Evans, EUROCRYPT 2015: two ciphertexts, 32 bytes, per AND gate). The classic four-row tables (64 bytes per AND) are also implemented, for comparison. All randomness (the global $\Delta$ and every wire label) is derived from one seed via a PRG, so the garbling can be *re-generated and checked* (required by JKO).
-- **OT:** a discrete-log 1-out-of-2 OT whose receiver privacy holds against a *malicious* sender, e.g. Chou-Orlandi "Simplest OT" in a Schnorr group. Alice is the sender, Bob the receiver; one OT per Bob input bit.
+- **OT:** a discrete-log 1-out-of-2 OT whose receiver privacy holds against a *malicious* sender, e.g. Chou-Orlandi "Simplest OT" in a Schnorr group. Alice is the sender, Bob the receiver; one OT per Bob input bit. **All of Alice's OT randomness is derived from her garbling seed**, so that Bob can replay her side of the OT in the JKO check (§7.2 step 5).
 - **OT extension:** IKNP (128 base OTs, then only symmetric crypto per OT) **with the Keller-Orsini-Scholl consistency check** (KOS15, CRYPTO 2015). Plain IKNP is only semi-honest. A malicious Bob who uses inconsistent choice bits across the IKNP matrix columns can learn Alice's IKNP secret bit by bit, testing each guess against the garbled tables. From that secret he gets both labels of his input wires, hence the free-XOR offset $\Delta$, and can forge the $v = 1$ output labels, which breaks G1. The KOS check (a random linear combination of the rows, verified in $\mathrm{GF}(2^{128})$) costs one extra round and about 170 extra OTs.
 - **Commitment:** $\mathsf{Com}(x; \rho) = \mathsf{H}(\texttt{08}\|\rho\|x)$ with a random 256-bit $\rho$. Hiding and binding in the random-oracle model.
 
@@ -146,7 +146,7 @@ Bob                                         Alice
  evaluate as tables arrive -> output labels Z
                     --- c = Com(Z; rho) ------------->
                     <-- seed ------------------------
- regenerate & check circuit + OT labels;
+ regenerate & check circuit + OT transcript;
  decode Z with seed; check == (1, m')
                     --- open (Z, rho) --------------->
                                             check c, decode Z -> (v=1, m')
@@ -190,7 +190,8 @@ Bob                                         Alice
 3. **OT, then tables.** For each of Bob's input bits, Alice and Bob run an OT; Bob receives the label for his bit. Alice then streams the garbled tables.
    > **Implementation note:** the OTs come before the tables so that Bob can evaluate each table as it arrives and keep only a running hash of the table stream for step 5(a), instead of buffering the whole garbling (≈ 50 MB in `dev`, ≈ 320 MB in `poc`, §13.1). The order doesn't affect security: Alice has no inputs to the circuit, and every JKO check (step 5) happens after both.
 4. **Evaluate and commit.** Bob evaluates and obtains output labels $Z$. He sends $c = \mathsf{Com}(Z; \rho)$. **Alice receives only this closed commitment.** If evaluation fails (for example, a table doesn't decrypt), Bob sets $Z$ to random bytes and continues exactly as normal. His behavior before step 6 must not depend on his inputs (§10.3).
-5. **Open the garbling.** Alice sends the seed. Bob regenerates the garbled circuit from the seed and the *published* $\mathcal{C}_{N,T}$ for the *current published* $T$. He checks that (a) the tables are byte-identical to those he received (compared by hashing both streams), and (b) every OT label he received equals the regenerated label for his bit. He then decodes $Z$ and checks that it equals $(1, m')$. Any failure means abort, and Bob reveals nothing.
+5. **Open the garbling.** Alice sends the seed. Bob regenerates the garbled circuit from the seed and the *published* $\mathcal{C}_{N,T}$ for the *current published* $T$. He checks that (a) the tables are byte-identical to those he received (compared by hashing both streams), and (b) Alice ran every OT honestly: he replays her side of the OT from the seed (which also fixes her OT randomness), the regenerated labels and the messages he sent himself, and requires each message she sent to match byte for byte. He then decodes $Z$ and checks that it equals $(1, m')$. Any failure means abort, and Bob reveals nothing.
+   > **Implementation note:** check (b) originally read "every OT label he received equals the regenerated label for his bit". That alone leaks: an Alice who corrupts only the 1-label of wire $i$ makes Bob abort exactly when his bit $i$ is 1, so the abort reveals the bit (a *selective-failure* attack on G2). Replaying the whole OT checks *both* labels offered in every OT, so whether Bob aborts no longer depends on his inputs. This is the committed-OT property that JKO requires. Revealing the OT randomness costs Alice nothing, because the seed already reveals every label.
 6. **Open the commitment.** Bob sends $(Z, \rho)$. Alice checks $c$, decodes $Z$ using her labels, and requires $v = 1$, yielding $m'$.
 7. **Sign.** Alice returns $s' = m'^d \bmod N$.
 8. **Unblind.** Bob computes $\sigma = s' \cdot r^{-1} \bmod N$ and checks $\sigma^3 \equiv \mathsf{FDH}_N(m)$; if the check fails, Alice misbehaved.
@@ -200,7 +201,7 @@ Bob                                         Alice
 This is the Jawurek-Kerschbaum-Orlandi (CCS 2013) "zero knowledge from garbled circuits" pattern. It is applicable precisely because Alice has no secret inputs to the circuit, so revealing her seed costs her nothing.
 
 - Bob commits *before* the seed is revealed, because once he knows the seed he could forge any output label.
-- Alice reveals the seed *before* Bob opens, so a malicious Alice who garbled a different circuit (for example, one that outputs $m$ instead of $m'$), or who corrupted an OT label (a selective-failure attack), is caught before learning anything.
+- Alice reveals the seed *before* Bob opens, so a malicious Alice who garbled a different circuit (for example, one that outputs $m$ instead of $m'$), or who corrupted an OT label (a selective-failure attack), is caught before learning anything. For the selective-failure case this needs check (b) to cover both OT messages, not only the one Bob received (§7.2 step 5); otherwise the abort itself would reveal Bob's bit.
 
 # 8. Distribution
 
