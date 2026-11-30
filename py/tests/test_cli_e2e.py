@@ -7,8 +7,6 @@ built (``cabal build prov``).
 """
 
 import json
-import subprocess
-
 import numpy as np
 import pytest
 from PIL import Image
@@ -26,21 +24,8 @@ def world(tmp_path_factory):
     except cli.ProvError as e:
         pytest.skip(str(e))
     d = tmp_path_factory.mktemp("world")
-    prov.run("alice-keygen", "--profile", "dev", "--key", str(d / "alice.key.json"), "--public", str(d / "alice.pub.json"))
-    root = json.loads(prov.run("charlie-keygen", "--profile", "dev", "--out", str(d / "charlie.json")))["root"]
-    prov.run("alice-tree", "--profile", "dev", "--root", root, "--out", str(d / "tree.json"))
-    server = subprocess.Popen(
-        [prov.binary, "alice-serve", "--key", str(d / "alice.key.json"), "--tree", str(d / "tree.json"),
-         "--port", "0", "--iknp", "--sha256-circuit", str(cli.SHA256_CIRCUIT)],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-    )
-    line = server.stdout.readline()
-    assert line.startswith("listening on "), line
-    port = int(line.rsplit(":", 1)[1])
-    issuer = cli.Issuer(prov, d / "alice.pub.json", d / "tree.json", d / "charlie.json", "127.0.0.1", port, iknp=True)
-    yield {"dir": d, "prov": prov, "issuer": issuer}
-    server.terminate()
-    server.wait()
+    with cli.local_world(prov, directory=d) as issuer:
+        yield {"dir": d, "prov": prov, "issuer": issuer}
 
 
 @pytest.fixture(scope="module")

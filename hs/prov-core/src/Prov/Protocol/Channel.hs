@@ -23,7 +23,7 @@ import Control.Concurrent (forkIO, killThread)
 import Control.Concurrent.QSem
 import Control.Concurrent.Chan
 import Control.Concurrent.MVar
-import Control.Exception (Exception, SomeException, throwIO, toException, try)
+import Control.Exception (Exception (..), SomeException, throwIO, toException, try)
 import Control.Monad (unless)
 import Data.IORef
 import Data.ByteString (ByteString)
@@ -59,7 +59,8 @@ channelCapacity = 64
 newtype ProtocolError = ProtocolError String
   deriving (Show)
 
-instance Exception ProtocolError
+instance Exception ProtocolError where
+  displayException (ProtocolError msg) = msg
 
 protocolError :: String -> IO a
 protocolError = throwIO . ProtocolError

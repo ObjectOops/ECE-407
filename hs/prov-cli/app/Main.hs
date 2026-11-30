@@ -15,6 +15,7 @@ module Main (main) where
 import qualified Data.Text as T
 import Options.Applicative
 
+import Attacks
 import DevTools
 import Parties
 import Prov.Garble.Garble (Scheme (..))
@@ -34,6 +35,8 @@ data Command
   | BobIssue FilePath IssueOptions
   | VerifySig FilePath
   | CircuitInfo FilePath FilePath FilePath (Maybe FilePath)
+  | AttackList
+  | AttackRun FilePath Bool [String]
 
 profileOption :: Parser Profile
 profileOption =
@@ -106,6 +109,20 @@ commandParser =
               <*> optional (file "emit" "Write the Bristol Fashion netlist here")
           )
         <> cmd
+          "attack"
+          "Adversary scenarios (spec §2.1, §11): list them, or run some and show each step"
+          ( hsubparser
+              ( cmd "list" "List the scenarios" (pure AttackList)
+                  <> cmd
+                    "run"
+                    "Run scenarios (exit status 1 if any outcome differs from its expectation)"
+                    ( AttackRun <$> circuitOption
+                        <*> switch (long "all" <> help "Run every scenario")
+                        <*> many (argument str (metavar "ID..."))
+                    )
+              )
+          )
+        <> cmd
           "testvectors"
           "Regenerate the known-answer test vectors (deterministic)"
           (TestVectors <$> strOption (long "out" <> metavar "DIR" <> value "testvectors" <> showDefault <> help "Directory to write the vector files into") <*> circuitOption)
@@ -133,5 +150,7 @@ main = do
     BobIssue shaPath o -> loadSha shaPath >>= \sha -> bobIssue sha o
     VerifySig pub -> verifySig pub
     CircuitInfo shaPath pub tree emit -> loadSha shaPath >>= \sha -> circuitInfo sha pub tree emit
+    AttackList -> attackList
+    AttackRun shaPath allOf ids -> loadSha shaPath >>= \sha -> attackRun sha allOf ids
   where
     unhex what s = either (\e -> fail (what <> ": " <> e)) pure (hexDecode (T.pack s))

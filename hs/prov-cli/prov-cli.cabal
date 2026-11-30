@@ -18,6 +18,7 @@ executable prov
   hs-source-dirs:   app
   main-is:          Main.hs
   other-modules:
+    Attacks
     DevTools
     Files
     Parties

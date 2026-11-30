@@ -11,6 +11,9 @@ Commands:
 - ``transplant SOURCE TARGET``: copy a signed image's watermark payload onto
   another image, then verify the result (a different-looking target gives
   NONE; a light edit of the source gives PERCEPTUAL, spec §11.1).
+- ``attack list | run [ID...] [--all]``: Victor's image-level scenarios
+  (attacks.py) against an image signed in a temporary local setup
+  (``local_world``). The protocol-level scenarios are ``prov attack``.
 - ``testvectors``: write testvectors/image.png and image.json.
 - ``calibrate DIR``: measure pHash distances and watermark reliability on a
   folder of photos, and recommend τ (see calibrate.py).
@@ -31,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -155,6 +159,33 @@ class Issuer:
                 args.append("--point-permute")
             self.prov.run(*args)
             return bytes.fromhex(json.loads(sig.read_text())["sigma"])
+
+
+@contextmanager
+def local_world(prov: Prov, profile: str = "dev", iknp: bool = True, directory: Optional[Path] = None):
+    """Alice's key, one Charlie, the membership tree and a running
+    ``prov alice-serve``, in a temporary directory (or the one given).
+    Yields an Issuer; the server is stopped on exit."""
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(directory or tmp)
+        d.mkdir(parents=True, exist_ok=True)
+        prov.run("alice-keygen", "--profile", profile, "--key", str(d / "alice.key.json"), "--public", str(d / "alice.pub.json"))
+        root = json.loads(prov.run("charlie-keygen", "--profile", profile, "--out", str(d / "charlie.json")))["root"]
+        prov.run("alice-tree", "--profile", profile, "--root", root, "--out", str(d / "tree.json"))
+        args = [prov.binary, "alice-serve", "--key", str(d / "alice.key.json"), "--tree", str(d / "tree.json"),
+                "--port", "0", "--sha256-circuit", str(SHA256_CIRCUIT)]
+        if iknp:
+            args.append("--iknp")
+        server = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        try:
+            line = server.stdout.readline()
+            if not line.startswith("listening on "):
+                raise ProvError(f"alice-serve did not start: {line!r}")
+            port = int(line.rsplit(":", 1)[1])
+            yield Issuer(prov, d / "alice.pub.json", d / "tree.json", d / "charlie.json", "127.0.0.1", port, iknp=iknp)
+        finally:
+            server.terminate()
+            server.wait()
 
 
 def save_png(rgb, path: Path):
@@ -304,6 +335,41 @@ def cmd_transplant(args) -> int:
     return 0
 
 
+def cmd_attack(args) -> int:
+    from . import attacks
+
+    if args.action == "list":
+        for s in attacks.SCENARIOS:
+            print(f"{s.id:30s} {s.title}" + ("" if s.expected == attacks.DEFENDED else f" ({s.expected})"))
+        return 0
+    chosen = attacks.SCENARIOS if args.all else [attacks.find(i) for i in args.ids]
+    if not chosen:
+        print("give scenario ids, or --all (see: python -m provimg attack list)", file=sys.stderr)
+        return 1
+    prov = Prov()
+    print("Setting up a local dev world (Alice, Charlie, T) and signing a test image...", file=sys.stderr)
+    with local_world(prov) as issuer, tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "photo.png"
+        Image.fromarray(synthetic_image(31, 640, 480)).save(src)
+        out = sign_image(src, Path(tmp) / "signed", issuer)
+        with prov.checker(issuer.public) as check:
+            ctx = attacks.Signed(
+                original=to_rgb_array(Image.open(out["image"])),
+                sidecar=Sidecar.from_json(Path(out["sidecar"]).read_text()),
+                watermarked=to_rgb_array(Image.open(out["watermarked"])),
+                other=synthetic_image(32, 640, 480),
+                k=AlicePublic.load(issuer.public).k,
+                check=check,
+            )
+            oks = []
+            for s in chosen:
+                _, ok = attacks.run_scenario(ctx, s, print)
+                print()
+                oks.append(ok)
+    print(f"{sum(oks)} of {len(oks)} scenarios behaved as expected")
+    return 0 if all(oks) else 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m provimg", description="Image side of blind provenance signatures (see SPEC.md)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -334,6 +400,12 @@ def main(argv=None) -> int:
     p.add_argument("--public", required=True)
     p.add_argument("--out", required=True, help="where to write the target with the copied watermark (PNG)")
     p.set_defaults(func=cmd_transplant)
+
+    p = sub.add_parser("attack", help="image-level adversary scenarios (Victor's view)")
+    p.add_argument("action", choices=["list", "run"])
+    p.add_argument("ids", nargs="*", metavar="ID")
+    p.add_argument("--all", action="store_true", help="run every scenario")
+    p.set_defaults(func=cmd_attack)
 
     p = sub.add_parser("testvectors", help="write testvectors/image.png and image.json")
     p.add_argument("--out", default=str(REPO / "testvectors"))

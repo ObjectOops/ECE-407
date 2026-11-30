@@ -50,6 +50,9 @@ data BobSteps = BobSteps
     -- ^ step 1: the blinding factor r
   , bobInputs    :: Profile -> Witness -> Integer -> [Bool]
     -- ^ step 3: his circuit input bits, from the witness and r
+  , bobOT        :: OTMode -> Rng -> Channel -> [Bool] -> IO [B.ByteString]
+    -- ^ step 3: the OT receiver (honest: 'otReceive'; a cheating Bob may
+    -- send inconsistent IKNP columns)
   , bobCommitted :: [Bit Label] -> [Bit Label]
     -- ^ step 4: the output labels he commits to (honest: the ones he computed)
   , bobCheck     :: JKOInput -> IO (Either String ())
@@ -63,6 +66,7 @@ honestBob =
   BobSteps
     { bobBlinding = sampleBlinding
     , bobInputs = \p w r -> bobInputBits p (wMessage w) (wSig w) (wMemberIndex w) (wMemberPath w) r
+    , bobOT = otReceive
     , bobCommitted = id
     , bobCheck = jkoCheck
     , bobOpens = id
@@ -92,7 +96,7 @@ runBob cfg st w ch = do
   -- Step 3: OT, then evaluate the tables as they arrive.
   onPhase progress PhaseOT
   (otCh, transcript) <- recording ch
-  labels <- map labelFromBytes <$> otReceive (bobOTMode cfg) rng otCh bits
+  labels <- map labelFromBytes <$> bobOT st (bobOTMode cfg) rng otCh bits
   (otSent, otReceived) <- transcript
   onPhase progress PhaseTables
   received <- newIORef 0

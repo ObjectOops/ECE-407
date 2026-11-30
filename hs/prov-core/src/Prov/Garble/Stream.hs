@@ -61,14 +61,18 @@ closeTableWriter w@(TableWriter _ ref) = do
   WState _ _ ctx <- readIORef ref
   pure (hashFinal ctx)
 
-data RState = RState !ByteString !HashCtx !Bool
+-- | Unread bytes of the current chunk, the running hash, whether the stream
+-- is still well-formed, and whether the end of the stream (an empty chunk)
+-- has been seen.
+data RState = RState !ByteString !HashCtx !Bool !Bool
 
 -- | Pulls chunks from a source on demand. The source returns an empty string
--- once the stream has ended.
+-- once the stream has ended; the reader never pulls past that marker, so
+-- the next message on the channel is left alone.
 data TableReader = TableReader (IO ByteString) (IORef RState)
 
 newTableReader :: IO ByteString -> IO TableReader
-newTableReader source = TableReader source <$> newIORef (RState B.empty (hashInit TagGarble) True)
+newTableReader source = TableReader source <$> newIORef (RState B.empty (hashInit TagGarble) True False)
 
 -- | The next @len@ bytes. If the stream ends early, the missing bytes are
 -- zeros and the reader remembers that the stream was malformed: the
@@ -78,28 +82,34 @@ readTable :: TableReader -> Int -> IO ByteString
 readTable (TableReader source ref) len = go []
   where
     go acc = do
-      RState buf ctx ok <- readIORef ref
+      RState buf ctx ok ended <- readIORef ref
       let have = sum (map B.length acc)
           need = len - have
       if B.length buf >= need
         then do
           let (now, rest) = B.splitAt need buf
-          writeIORef ref (RState rest (hashUpdate ctx now) ok)
+          writeIORef ref (RState rest (hashUpdate ctx now) ok ended)
           pure (B.concat (reverse (now : acc)))
         else do
-          next <- source
+          next <- if ended then pure B.empty else source
           if B.null next
             then do
-              writeIORef ref (RState B.empty (hashUpdate ctx buf) False)
+              writeIORef ref (RState B.empty (hashUpdate ctx buf) False True)
               pure (B.concat (reverse (B.replicate (need - B.length buf) 0 : buf : acc)))
             else do
-              writeIORef ref (RState next (hashUpdate ctx buf) ok)
+              writeIORef ref (RState next (hashUpdate ctx buf) ok False)
               go (buf : acc)
 
 -- | Finish reading: the hash of the bytes consumed, and whether the stream
--- had exactly the right length (no early end, nothing left over).
+-- had exactly the right length (no early end, nothing left over). Any
+-- leftover chunks are drained up to the end marker, so that they cannot be
+-- mistaken for the protocol's next message.
 closeTableReader :: TableReader -> IO (ByteString, Bool)
 closeTableReader (TableReader source ref) = do
-  RState buf ctx ok <- readIORef ref
-  rest <- if B.null buf then source else pure buf
-  pure (hashFinal ctx, ok && B.null rest)
+  RState buf ctx ok ended <- readIORef ref
+  extra <- if ended then pure False else drain (not (B.null buf))
+  pure (hashFinal ctx, ok && not extra)
+  where
+    drain seenExtra = do
+      next <- source
+      if B.null next then pure seenExtra else drain True
