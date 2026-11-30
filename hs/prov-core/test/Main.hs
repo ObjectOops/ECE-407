@@ -9,6 +9,7 @@ import qualified Test.Bignum
 import qualified Test.Circuit
 import qualified Test.Garble
 import qualified Test.Hash
+import qualified Test.OT
 import qualified Test.Sig
 import qualified Test.Vectors
 import qualified Test.Wire
@@ -21,4 +22,4 @@ main = do
   defaultMain $
     testGroup
       "prov-core"
-      [Test.Hash.tests, Test.Bignum.tests, Test.Sig.tests, Test.Wire.tests, Test.Circuit.tests sha, Test.Garble.tests sha, vectors]
+      [Test.Hash.tests, Test.Bignum.tests, Test.Sig.tests, Test.Wire.tests, Test.Circuit.tests sha, Test.Garble.tests sha, Test.OT.tests, vectors]

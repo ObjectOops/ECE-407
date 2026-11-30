@@ -24,6 +24,10 @@ import Prov.Circuit.Sha256 (Sha256Circuit, loadSha256Circuit)
 import Prov.Garble.Evaluate (Evaluation (..), evaluate)
 import Prov.Garble.Garble (Garbling (..), Scheme (..), decodeOutputs, garble)
 import Prov.Garble.Labels (xorL)
+import Prov.Crypto.Random (systemRng)
+import Prov.OT (OTMode (..), otReceive, otSend)
+import Prov.OT.Group (Group (..), generateGroup, groupSeedLabel, otGroup)
+import Prov.Protocol.Channel (runParties)
 import Prov.Profile (dev)
 import Prov.Sig.Merkle (authPath, treeRoot)
 import Prov.Sig.RSA (PrivateKey (..))
@@ -32,6 +36,7 @@ import Prov.TestVectors (Fixture (..), fixture, testVectors)
 data Command
   = TestVectors FilePath FilePath
   | Bench FilePath
+  | OTGroup
 
 commandParser :: Parser Command
 commandParser =
@@ -45,6 +50,12 @@ commandParser =
             )
             (progDesc "Regenerate the known-answer test vectors (deterministic)")
         )
+        <> command
+          "ot-group"
+          ( info
+              (pure OTGroup)
+              (progDesc "Re-derive the Chou-Orlandi Schnorr group from its public seed label")
+          )
         <> command
           "bench"
           ( info
@@ -78,6 +89,12 @@ bench sha = do
   printf "  AND %d, XOR %d, INV %d\n" (gcAnd counts) (gcXor counts) (gcInv counts)
   _ <- timed "plaintext evaluation" (evalCircuit c bits >>= \o -> length o `seq` pure ())
   _ <- timed "netlist hash" (netlistHash c)
+  let nOT = length bits
+      pairs = [(B.replicate 16 0, B.replicate 16 1) | _ <- bits]
+  forM_ [Extension, BaseOT] $ \mode -> do
+    (ra, rb) <- timed (show mode <> ": " <> show nOT <> " OTs") (runParties (\ch -> otSend mode systemRng ch pairs) (\ch -> otReceive mode systemRng ch bits))
+    either (fail . show) pure ra
+    either (fail . show) (\got -> printf "  receiver got the chosen messages: %s\n" (show (got == [if b then B.replicate 16 1 else B.replicate 16 0 | b <- bits]))) rb
   forM_ [HalfGates, PointPermute] $ \scheme -> do
     _ <- timed (show scheme <> ": garble (tables discarded)") (garble scheme (B.replicate 32 1) c (\_ -> pure ()))
     ref <- newIORef []
@@ -95,6 +112,9 @@ main = do
   cmd <- execParser (info (commandParser <**> helper) (fullDesc <> progDesc "Blind provenance signatures (see SPEC.md)"))
   case cmd of
     Bench shaPath -> loadSha shaPath >>= bench
+    OTGroup -> do
+      gr <- generateGroup groupSeedLabel 2048 256
+      printf "p = 0x%x\nq = 0x%x\ng = 0x%x\nmatches otGroup: %s\n" (grP gr) (grQ gr) (grG gr) (show (gr == otGroup))
     TestVectors dir shaPath -> do
       sha <- loadSha shaPath
       createDirectoryIfMissing True dir

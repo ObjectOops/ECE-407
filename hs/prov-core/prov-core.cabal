@@ -36,6 +36,9 @@ library
     Prov.Garble.Garble
     Prov.Garble.Evaluate
     Prov.Garble.Stream
+    Prov.OT
+    Prov.OT.Group
+    Prov.OT.GF128
     Prov.OT.ChouOrlandi
     Prov.OT.IKNP
     Prov.Sig.Lamport
@@ -77,6 +80,7 @@ test-suite prov-core-test
     Test.Wire
     Test.Circuit
     Test.Garble
+    Test.OT
   build-depends:
     , prov-core
     , aeson
