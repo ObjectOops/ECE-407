@@ -41,3 +41,4 @@ test-suite prov-adversary-test
   main-is:          Main.hs
   build-depends:
     , prov-adversary
+    , tasty  ^>=1.5

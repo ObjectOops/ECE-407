@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "charlie-signature.schema.json",
+  "title": "Charlie's Lamport + Merkle signature sigma_C (spec §3.1)",
+  "type": "object",
+  "required": ["leaf", "revealed", "others", "path"],
+  "additionalProperties": false,
+  "properties": {
+    "leaf": { "type": "integer", "minimum": 0, "description": "i_C, the one-time key used" },
+    "revealed": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/hex16" }, "description": "s_j = sk_{i_C,j,m_j} for j = 1..n" },
+    "others": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/hex16" }, "description": "q_j = pk_{i_C,j,1-m_j} for j = 1..n" },
+    "path": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/hex16" }, "description": "pi_C: siblings from the leaf up to R_C, bottom first; bit t of the leaf index (LSB first) set means the sibling is on the left" }
+  }
+}

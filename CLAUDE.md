@@ -25,6 +25,7 @@ Environment setup is done by `.devcontainer/post-create.sh` (idempotent; `INSTAL
 | Build the web demo | `scripts/build-web.sh` (output in `web/dist/`) |
 | Build and serve the demo | `scripts/serve-web.sh`, then <http://localhost:8000/> |
 | Run the CLI | `cabal run prov -- <subcommand>` |
+| Regenerate test vectors | `cabal run prov -- testvectors` (from `Prov.TestVectors`; the Haskell tests require the committed files to match) |
 | Python package | `cd py && .venv/bin/python -m provimg` |
 
 `scripts/wasm-cabal` wraps the GHC wasm toolchain's cabal (from `~/.ghc-wasm`) with `--project-file=cabal.project.wasm --builddir=dist-wasm`. Native builds use `cabal.project` (GHC 9.10.3) and `dist-newstyle/`. Both pin the same Hackage `index-state`.
@@ -43,7 +44,7 @@ Consequences:
 
 ### Haskell packages
 
-- `hs/prov-core`: everything cryptographic. Layers, bottom up: `Prov.Crypto.*` (hash with domain-separation tags, randomness, bignum), `Prov.Circuit.*` (DSL, Bristol parser for the vendored SHA-256 circuit, plaintext evaluator as the reference, netlist emission and hashing, and the issuance circuit C_{N,T} in `Provenance`), `Prov.Garble.*` (free-XOR plus half-gates, deterministic from a seed so the JKO check can regenerate it), `Prov.OT.*` (Chou-Orlandi base OT and IKNP extension; IKNP is required for the web build), `Prov.Sig.*` (Lamport, Merkle, RSA with e = 3, FDH, Chaum blinding), and `Prov.Protocol.*` (parties written against the abstract `Channel`, with an in-memory `MVar` implementation). `Prov.Profile` defines the `dev`, `poc`, and `full` parameter profiles (spec §3.6). `Prov.Wire` holds the JSON encodings of cross-language values.
+- `hs/prov-core`: everything cryptographic. Layers, bottom up: `Prov.Crypto.*` (hash with domain-separation tags, randomness, bignum), `Prov.Circuit.*` (DSL, Bristol parser for the vendored SHA-256 circuit, plaintext evaluator as the reference, netlist emission and hashing, and the issuance circuit C_{N,T} in `Provenance`), `Prov.Garble.*` (free-XOR plus half-gates, deterministic from a seed so the JKO check can regenerate it), `Prov.OT.*` (Chou-Orlandi base OT and IKNP extension with the KOS15 consistency check; IKNP is required for the web build), `Prov.Sig.*` (Lamport, Merkle, RSA with e = 3, FDH, Chaum blinding), and `Prov.Protocol.*` (parties written against the abstract `Channel`, with an in-memory `MVar` implementation). `Prov.Profile` defines the `dev`, `poc`, and `full` parameter profiles (spec §3.6). `Prov.Wire` holds the JSON encodings of cross-language values. `Prov.TestVectors` generates `testvectors/` deterministically from fixed seeds.
 - `Prov.Protocol.Alice` and `Prov.Protocol.Bob` are assembled from exported individual steps so that `prov-adversary` can substitute single steps. Preserve that decomposition.
 - `hs/prov-adversary`: attack scenarios. Each `Scenario` has an id, the goal it targets, an expected outcome (defended, or a known limitation from spec §11), and a runner that produces a step-by-step log. `Prov.Adversary.Registry` is the single list consumed by `prov attack`, the web demo, and the adversary test suite (which checks each outcome matches its expectation). New scenarios must be added to the registry.
 - `hs/prov-cli`: the `prov` executable; TCP channel, files, and JSON.

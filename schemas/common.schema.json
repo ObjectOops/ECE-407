@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.schema.json",
+  "title": "Shared definitions",
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^([0-9a-f]{2})*$", "description": "Lowercase hex bytes" },
+    "hex16": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "16 bytes (lambda = 128 bits): Lamport values and Merkle nodes" },
+    "hex32": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "32 bytes: a SHA-256 digest such as h_I" },
+    "hex8": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "8 bytes: the 64-bit pHash f, big-endian" },
+    "profile": { "enum": ["dev", "poc", "full"] }
+  }
+}

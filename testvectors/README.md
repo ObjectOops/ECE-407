@@ -3,10 +3,27 @@
 Known-answer vectors as JSON, shared by every implementation so that the native
 build, the wasm build and Python can be checked against each other:
 
-- Haskell test suites (`hs/*/test`), run natively and under wasm
-- Python tests (`py/tests`)
-- the web build's smoke test under Node
+- Haskell test suites (`hs/*/test`), run natively and under wasm, regenerate
+  every vector and require it to equal the committed file.
+- Python tests (`py/tests/test_vectors_crosscheck.py`) recompute the
+  hash-based values independently with `hashlib`, following SPEC.md.
+- The web build's smoke test under Node (later).
 
-Each file covers one component (for example SHA-256 compression via the Bristol
-circuit, Lamport, Merkle paths, FDH, blinding, OT, garbling, h_I and pHash) and
-records the profile it was generated with.
+| File | Contents |
+|---|---|
+| `hash.json` | `H(t ‖ x)` for every spec §3 tag, HMAC-SHA-256 (including RFC 4231 test case 2), h_I and m for each profile |
+| `lamport.dev.json` | Charlie's seed, sample Lamport secrets and public values, all leaves, R_C, and one σ_C |
+| `membership.dev.json` | a membership tree with two real witnesses and two dummies, T, and both paths |
+| `rsa.dev.json`, `rsa.poc.json` | an RSA key (p, q, d), FDH(m), σ, and one blind/sign/unblind round |
+
+Every file records the profile it was generated with. The vectors come from
+fixed ASCII seeds (`Prov.TestVectors`). They are **test keys** and must never be
+used for anything else.
+
+Regenerate after an intended change to a primitive or encoding:
+
+```
+cabal run prov -- testvectors
+```
+
+then update every consumer together (see CLAUDE.md, "Cross-language contract").

@@ -64,6 +64,11 @@
 | `0x06` | message digest $m$ |
 | `0x07` | canonical image hash $h_I$ |
 | `0x08` | commitment (JKO step) |
+| `0x09` | PRG: expanding a seed into a stream (garbling labels, deterministic test keys) |
+| `0x0A` | garbling hash (labels and gate index → table rows) |
+| `0x0B` | OT key derivation, and the IKNP correlation-robust hash |
+
+Tags `0x09`–`0x0B` are used only outside the circuit, so the circuit-friendliness rule below doesn't apply to them.
 
 **Circuit-friendliness rule.** Every in-circuit hash except the Lamport-leaf hash is a *single* SHA-256 compression: the tag plus the input fits in 447 bits. Merkle nodes are 128 bits, so a node hash takes $8 + 128 + 128 = 264$ input bits.
 
@@ -94,6 +99,7 @@
 
 - **Garbling:** Yao with point-and-permute and free-XOR; half-gates are a later optimization. All randomness (the global $\Delta$ and every wire label) is derived from one seed via a PRG, so the garbling can be *re-generated and checked* (required by JKO).
 - **OT:** a discrete-log 1-out-of-2 OT whose receiver privacy holds against a *malicious* sender, e.g. Chou-Orlandi "Simplest OT" in a Schnorr group. Alice is the sender, Bob the receiver; one OT per Bob input bit.
+- **OT extension:** IKNP (128 base OTs, then only symmetric crypto per OT) **with the Keller-Orsini-Scholl consistency check** (KOS15, CRYPTO 2015). Plain IKNP is only semi-honest. A malicious Bob who uses inconsistent choice bits across the IKNP matrix columns can learn Alice's IKNP secret bit by bit, testing each guess against the garbled tables. From that secret he gets both labels of his input wires, hence the free-XOR offset $\Delta$, and can forge the $v = 1$ output labels, which breaks G1. The KOS check (a random linear combination of the rows, verified in $\mathrm{GF}(2^{128})$) costs one extra round and about 170 extra OTs.
 - **Commitment:** $\mathsf{Com}(x; \rho) = \mathsf{H}(\texttt{08}\|\rho\|x)$ with a random 256-bit $\rho$. Hiding and binding in the random-oracle model.
 
 ## 3.5 Image functions (Python)
@@ -132,10 +138,10 @@
 
 ```
 Bob                                         Alice
- r <- Z_N*, expect m' = FDH(m)*r^3 mod N
-                    <-- garbled C_{N,T} (from seed) ---
+ r <- Z_N*, expect m' = FDH(m)*r^3 mod N      garble C_{N,T} from seed
                     <-- OT: labels for Bob's inputs ---
- evaluate -> output labels Z
+                    <-- garbled tables (streamed) -----
+ evaluate as tables arrive -> output labels Z
                     --- c = Com(Z; rho) ------------->
                     <-- seed ------------------------
  regenerate & check circuit + OT labels;
@@ -178,10 +184,11 @@ Bob                                         Alice
 ## 7.2 Issuance protocol
 
 1. **Blinding.** Bob samples $r \leftarrow \mathbb{Z}_N^*$ and locally computes the expected $m' = \mathsf{FDH}_N(m)\, r^3 \bmod N$.
-2. **Garble.** Alice samples a fresh seed, garbles $\mathcal{C}_{N,T}$ deterministically from it, and sends the garbled tables (no decoding information).
-3. **OT.** For each of Bob's input bits, Alice and Bob run an OT; Bob receives the label for his bit.
+2. **Garble.** Alice samples a fresh seed and garbles $\mathcal{C}_{N,T}$ deterministically from it. She never sends decoding information.
+3. **OT, then tables.** For each of Bob's input bits, Alice and Bob run an OT; Bob receives the label for his bit. Alice then streams the garbled tables.
+   > **Implementation note:** the OTs come before the tables so that Bob can evaluate each table as it arrives and keep only a running hash of the table stream for step 5(a), instead of buffering the whole garbling (≈ 50 MB in `dev`, ≈ 320 MB in `poc`, §13.1). The order doesn't affect security: Alice has no inputs to the circuit, and every JKO check (step 5) happens after both.
 4. **Evaluate and commit.** Bob evaluates and obtains output labels $Z$. He sends $c = \mathsf{Com}(Z; \rho)$. **Alice receives only this closed commitment.** If evaluation fails (for example, a table doesn't decrypt), Bob sets $Z$ to random bytes and continues exactly as normal. His behavior before step 6 must not depend on his inputs (§10.3).
-5. **Open the garbling.** Alice sends the seed. Bob regenerates the garbled circuit from the seed and the *published* $\mathcal{C}_{N,T}$ for the *current published* $T$. He checks that (a) the tables are byte-identical to those he received, and (b) every OT label he received equals the regenerated label for his bit. He then decodes $Z$ and checks that it equals $(1, m')$. Any failure means abort, and Bob reveals nothing.
+5. **Open the garbling.** Alice sends the seed. Bob regenerates the garbled circuit from the seed and the *published* $\mathcal{C}_{N,T}$ for the *current published* $T$. He checks that (a) the tables are byte-identical to those he received (compared by hashing both streams), and (b) every OT label he received equals the regenerated label for his bit. He then decodes $Z$ and checks that it equals $(1, m')$. Any failure means abort, and Bob reveals nothing.
 6. **Open the commitment.** Bob sends $(Z, \rho)$. Alice checks $c$, decodes $Z$ using her labels, and requires $v = 1$, yielding $m'$.
 7. **Sign.** Alice returns $s' = m'^d \bmod N$.
 8. **Unblind.** Bob computes $\sigma = s' \cdot r^{-1} \bmod N$ and checks $\sigma^3 \equiv \mathsf{FDH}_N(m)$; if the check fails, Alice misbehaved.
@@ -405,7 +412,7 @@ Estimates assume SHA-256 compression at ≈ 22.6k AND gates (Bristol Fashion) an
 
 ## 13.2 OT cost
 
-Each Chou-Orlandi OT costs a few exponentiations. In a Schnorr group (2048-bit $p$, 256-bit $q$), with GMP-backed Haskell `Integer`, `poc` takes on the order of a minute. IKNP OT extension (128 base OTs plus symmetric crypto for the rest) is an optional upgrade.
+Each Chou-Orlandi OT costs a few exponentiations. In a Schnorr group (2048-bit $p$, 256-bit $q$), with GMP-backed Haskell `Integer`, `poc` takes on the order of a minute. IKNP OT extension with the KOS check (§3.4; 128 base OTs plus symmetric crypto for the rest) is optional for the native CLI and required for the browser demo.
 
 ## 13.3 Merkle-tree scalability
 

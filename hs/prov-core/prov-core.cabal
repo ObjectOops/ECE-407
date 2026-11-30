@@ -49,8 +49,10 @@ library
     Prov.Protocol.Bob
     Prov.Protocol.Charlie
     Prov.Wire
+    Prov.TestVectors
   build-depends:
     , aeson              ^>=2.2
+    , base16-bytestring  ^>=1.0
     , bytestring         ^>=0.12
     , containers         ^>=0.7
     , cryptohash-sha256  ^>=0.11
@@ -63,5 +65,21 @@ test-suite prov-core-test
   type:             exitcode-stdio-1.0
   hs-source-dirs:   test
   main-is:          Main.hs
+  other-modules:
+    TestUtil
+    Test.Hash
+    Test.Bignum
+    Test.Sig
+    Test.Vectors
+    Test.Wire
   build-depends:
     , prov-core
+    , aeson
+    , bytestring
+    , directory         ^>=1.3
+    , filepath          ^>=1.5
+    , QuickCheck        >=2.14 && <3
+    , tasty             ^>=1.5
+    , tasty-hunit       ^>=0.10
+    , tasty-quickcheck  ^>=0.11
+    , text

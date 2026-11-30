@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "public-key.schema.json",
+  "title": "Alice's RSA public key (spec §3.3)",
+  "type": "object",
+  "required": ["k", "n", "e"],
+  "additionalProperties": false,
+  "properties": {
+    "k": { "type": "integer", "description": "Modulus size in bits; N has exactly k bits" },
+    "n": { "$ref": "common.schema.json#/$defs/hex", "description": "N, big-endian, ceil(k/8) bytes" },
+    "e": { "const": 3 }
+  }
+}

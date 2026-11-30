@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "membership-tree.schema.json",
+  "title": "Alice's published membership tree for one epoch (spec §3.2)",
+  "type": "object",
+  "required": ["epoch", "height", "root", "leaves"],
+  "additionalProperties": false,
+  "properties": {
+    "epoch": { "type": "integer", "minimum": 0 },
+    "height": { "type": "integer", "minimum": 0, "description": "h_T" },
+    "root": { "$ref": "common.schema.json#/$defs/hex16", "description": "T" },
+    "leaves": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/hex16" }, "description": "2^h_T leaves: trunc_128 H(04 || R_C) for real witnesses, random for dummies" }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "blinding": {
+    "blind_signature": "2a1eeb46124fdf00275ed1e9d6f6e4ad",
+    "blinded": "315ce234b364386ea588889ece80b8ac",
+    "r": "80a8d4930c1897ced454822061daea8b",
+    "unblinded": "251d51404ea54f207ca50f6a9cd96969"
+  },
+  "d": "208d27dd8864306155d50d83f4a8f2f3",
+  "fdh": "3ac04d848e738f22e4c584e03d84e994",
+  "m": "3fe0bb6a",
+  "p": "e2f2753c4dffaf7d",
+  "profile": "dev",
+  "public_key": {
+    "e": 3,
+    "k": 128,
+    "n": "c34eef3132592249c240619165464241"
+  },
+  "q": "dc4f9b3d5b50e115",
+  "sigma": "251d51404ea54f207ca50f6a9cd96969"
+}

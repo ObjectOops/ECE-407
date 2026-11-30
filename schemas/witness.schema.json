@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "witness.schema.json",
+  "title": "What Charlie sends Bob after witnessing (spec §5 step 3)",
+  "type": "object",
+  "required": ["profile", "h_i", "f", "m", "sigma_c", "member_index", "member_path"],
+  "additionalProperties": false,
+  "properties": {
+    "profile": { "$ref": "common.schema.json#/$defs/profile" },
+    "h_i": { "$ref": "common.schema.json#/$defs/hex32" },
+    "f": { "$ref": "common.schema.json#/$defs/hex8" },
+    "m": { "$ref": "common.schema.json#/$defs/hex", "description": "trunc_n H(06 || h_I || f), n/8 bytes" },
+    "sigma_c": { "$ref": "charlie-signature.schema.json" },
+    "member_index": { "type": "integer", "minimum": 0, "description": "i_T, Charlie's slot in the membership tree" },
+    "member_path": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/hex16" }, "description": "pi_T, same convention as sigma_c.path" }
+  }
+}

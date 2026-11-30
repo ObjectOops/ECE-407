@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sidecar.schema.json",
+  "title": "Sidecar S = {ver, f, sigma} (spec §8)",
+  "type": "object",
+  "required": ["ver", "f", "sigma"],
+  "additionalProperties": false,
+  "properties": {
+    "ver": { "enum": [1, 2], "description": "1 = single-pass issuance, 2 = two-pass issuance (spec §8.2)" },
+    "f": { "$ref": "common.schema.json#/$defs/hex8" },
+    "sigma": { "$ref": "common.schema.json#/$defs/hex", "description": "Alice's signature, big-endian, ceil(k/8) bytes" }
+  }
+}

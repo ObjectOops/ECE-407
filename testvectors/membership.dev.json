@@ -1,0 +1,34 @@
+{
+  "charlie_roots": [
+    "42f1dbcedd3ad0b3a6ddb2a5393155e5",
+    "9f9ae19b1e083846aaa5ee34c90fc071"
+  ],
+  "paths": [
+    {
+      "index": 0,
+      "path": [
+        "20c3fad5f14f503b06f42813e66c27fe",
+        "85f09e94f385d1cb6d95460b311d75f3"
+      ]
+    },
+    {
+      "index": 1,
+      "path": [
+        "1591a5719a059cad4c40fc623ef71133",
+        "85f09e94f385d1cb6d95460b311d75f3"
+      ]
+    }
+  ],
+  "profile": "dev",
+  "tree": {
+    "epoch": 0,
+    "height": 2,
+    "leaves": [
+      "1591a5719a059cad4c40fc623ef71133",
+      "20c3fad5f14f503b06f42813e66c27fe",
+      "d6acb81978aaf8f91d0d28775a8f55c1",
+      "53abedfc1c5f8c031a2f1963b7d8ba71"
+    ],
+    "root": "b80672ee911b55be02b04d1f72b37bf6"
+  }
+}
