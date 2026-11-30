@@ -12,11 +12,26 @@ import Options.Applicative
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath ((</>))
 
+import Control.Monad (forM_)
+import Data.IORef
+import GHC.Clock (getMonotonicTime)
+import Text.Printf (printf)
+
+import Prov.Circuit.Eval (evalCircuit)
+import Prov.Circuit.Netlist (countGates, gcAnd, gcInv, gcXor, netlistHash)
+import Prov.Circuit.Provenance (bobInputBits, decodeOutput, provenanceCircuit)
 import Prov.Circuit.Sha256 (Sha256Circuit, loadSha256Circuit)
-import Prov.TestVectors (testVectors)
+import Prov.Garble.Evaluate (Evaluation (..), evaluate)
+import Prov.Garble.Garble (Garbling (..), Scheme (..), decodeOutputs, garble)
+import Prov.Garble.Labels (xorL)
+import Prov.Profile (dev)
+import Prov.Sig.Merkle (authPath, treeRoot)
+import Prov.Sig.RSA (PrivateKey (..))
+import Prov.TestVectors (Fixture (..), fixture, testVectors)
 
 data Command
   = TestVectors FilePath FilePath
+  | Bench FilePath
 
 commandParser :: Parser Command
 commandParser =
@@ -30,6 +45,12 @@ commandParser =
             )
             (progDesc "Regenerate the known-answer test vectors (deterministic)")
         )
+        <> command
+          "bench"
+          ( info
+              (Bench <$> circuitOption)
+              (progDesc "Time the circuit phases on the dev test fixture (run with +RTS -s for memory)")
+          )
     )
 
 circuitOption :: Parser FilePath
@@ -38,10 +59,42 @@ circuitOption = strOption (long "sha256-circuit" <> metavar "FILE" <> value "cir
 loadSha :: FilePath -> IO Sha256Circuit
 loadSha path = B.readFile path >>= either (fail . ((path <> ": ") <>)) pure . loadSha256Circuit
 
+-- | Time a phase and print how long it took.
+timed :: String -> IO a -> IO a
+timed name act = do
+  t0 <- getMonotonicTime
+  x <- act
+  t1 <- getMonotonicTime
+  printf "%-40s %7.2f s\n" name (t1 - t0)
+  pure x
+
+bench :: Sha256Circuit -> IO ()
+bench sha = do
+  fx <- fixture dev
+  let pk = skPublic (fxAlice fx)
+      c = provenanceCircuit sha dev pk (treeRoot (fxMembership fx))
+      bits = bobInputBits dev (fxMessage fx) (fxCharlieSig fx) 0 (authPath (fxMembership fx) 0) (fxR fx)
+  counts <- timed "count gates" (countGates c)
+  printf "  AND %d, XOR %d, INV %d\n" (gcAnd counts) (gcXor counts) (gcInv counts)
+  _ <- timed "plaintext evaluation" (evalCircuit c bits >>= \o -> length o `seq` pure ())
+  _ <- timed "netlist hash" (netlistHash c)
+  forM_ [HalfGates, PointPermute] $ \scheme -> do
+    _ <- timed (show scheme <> ": garble (tables discarded)") (garble scheme (B.replicate 32 1) c (\_ -> pure ()))
+    ref <- newIORef []
+    g <- timed (show scheme <> ": garble (tables kept)") (garble scheme (B.replicate 32 1) c (\ch -> modifyIORef' ref (ch :)))
+    chunks <- reverse <$> readIORef ref
+    printf "  tables: %d MB\n" (sum (map B.length chunks) `div` 1000000)
+    src <- newIORef chunks
+    let source = atomicModifyIORef' src (\cs -> case cs of (x : xs) -> (xs, x); [] -> ([], B.empty))
+        ins = zipWith (\w0 b -> if b then xorL w0 (gDelta g) else w0) (gInputs g) bits
+    e <- timed (show scheme <> ": evaluate") (evaluate scheme c ins source)
+    print (decodeOutput <$> decodeOutputs (gDelta g) (gOutputs g) (eOutputs e))
+
 main :: IO ()
 main = do
   cmd <- execParser (info (commandParser <**> helper) (fullDesc <> progDesc "Blind provenance signatures (see SPEC.md)"))
   case cmd of
+    Bench shaPath -> loadSha shaPath >>= bench
     TestVectors dir shaPath -> do
       sha <- loadSha shaPath
       createDirectoryIfMissing True dir
