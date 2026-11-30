@@ -7,7 +7,6 @@ module Test.Issuance (tests) where
 import Control.Exception (SomeException, displayException)
 import Data.List (isInfixOf)
 import Data.Traversable (mapAccumM)
-import System.Info (arch)
 import Test.Tasty
 import Test.Tasty.HUnit
 
@@ -31,6 +30,7 @@ import Prov.Sig.Merkle (authPath, treeRoot)
 import Prov.Sig.RSA
 import Prov.TestVectors (Fixture (..), fixture)
 import Prov.Wire (Witness (..))
+import TestUtil (slowTestCase)
 import qualified Data.ByteString as B
 
 data Setup = Setup
@@ -93,12 +93,9 @@ tests sha =
       , testCase "honest, point-and-permute, IKNP" $ do
           su <- getSetup
           issue su PointPermute Extension honestAlice honestBob >>= expectSuccess su
-      , testCase "honest, half-gates, base OT only (native only: slow under wasm)" $
-          if arch == "wasm32"
-            then pure ()
-            else do
-              su <- getSetup
-              issue su HalfGates BaseOT honestAlice honestBob >>= expectSuccess su
+      , slowTestCase "honest, half-gates, base OT only" $ do
+          su <- getSetup
+          issue su HalfGates BaseOT honestAlice honestBob >>= expectSuccess su
       , testCase "Alice garbles a circuit for a different T: Bob aborts at check (a), before opening" $ do
           su <- getSetup
           let pk = skPublic (fxAlice (suFixture su))
@@ -124,10 +121,7 @@ tests sha =
           IssuanceOutcome ra1 rb1 <- issue su HalfGates Extension (corrupt (wireWith True)) honestBob
           failedWith "(b) Alice's OT messages" rb1
           failedWith "cancelled" ra1
-      , testCase "selective failure with base OT (native only)" $
-          if arch == "wasm32"
-            then pure ()
-            else do
+      , slowTestCase "selective failure with base OT" $ do
               su <- getSetup
               let corrupt0 = honestAlice {aliceOTPairs = \d zs -> case honestOTPairs d zs of ((m0, m1) : rest) -> (m0, B.map (+ 1) m1) : rest; [] -> []}
               IssuanceOutcome _ rb <- issue su HalfGates BaseOT corrupt0 honestBob

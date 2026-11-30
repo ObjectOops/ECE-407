@@ -92,6 +92,7 @@ test-suite prov-core-test
     , QuickCheck        >=2.14 && <3
     , tasty             ^>=1.5
     , tasty-hunit       ^>=0.10
+    , tagged
     , tasty-quickcheck  ^>=0.11
     , text
     , vector

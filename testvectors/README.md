@@ -15,6 +15,7 @@ build, the wasm build and Python can be checked against each other:
 | `lamport.dev.json` | Charlie's seed, sample Lamport secrets and public values, all leaves, R_C, and one σ_C |
 | `membership.dev.json` | a membership tree with two real witnesses and two dummies, T, and both paths |
 | `rsa.dev.json`, `rsa.poc.json` | an RSA key (p, q, d), FDH(m), σ, and one blind/sign/unblind round |
+| `image.json`, `image.png` | a small synthetic PNG and its canonical-pixel hash, h_I and pHash f (written by `python -m provimg testvectors`, checked by the Python tests and later the browser smoke test) |
 | `circuit.dev.json` | the issuance circuit C_{N,T} for those keys and that tree: input/output sizes, gate counts, the SHA-256 of its Bristol netlist, and its output on the fixture witness, which must be (1, m') with m' from `rsa.dev.json` |
 
 Every file records the profile it was generated with. The vectors come from
@@ -26,7 +27,8 @@ Regenerate after an intended change to a primitive, an encoding, or the circuit 
 the gates the DSL emits changes `netlist_sha256`):
 
 ```
-cabal run prov -- testvectors
+cabal run prov -- testvectors                       # everything except the image vector
+cd py && .venv/bin/python -m provimg testvectors   # image.json and image.png
 ```
 
 then update every consumer together (see CLAUDE.md, "Cross-language contract").

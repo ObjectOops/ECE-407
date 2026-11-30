@@ -17,7 +17,7 @@ Environment setup is done by `.devcontainer/post-create.sh` (idempotent; `INSTAL
 | Build (native) | `cabal build all` |
 | Test (native Haskell) | `cabal test all` |
 | One Haskell suite | `cabal test prov-core-test` or `cabal test prov-adversary-test` |
-| List / select Haskell tests | `cabal run prov-core-test -- --list-tests`, `cabal run prov-core-test -- -p '/Circuits/ && !/Issuance/'` (tasty patterns; see README "Listing and selecting tests") |
+| List / select Haskell tests | `cabal run prov-core-test -- --list-tests`, `cabal run prov-core-test -- -p '/Circuits/ && !/Issuance/'` (tasty patterns; see README "Listing and selecting tests"). Slow tests (base-OT issuances) run only with `--slow-tests`; wrap new slow tests in `slowTestCase` from `test/TestUtil.hs` |
 | Build (wasm) | `scripts/wasm-cabal build all` |
 | Test Haskell under wasmtime | `scripts/test-wasm.sh [args passed to each test binary]` |
 | Test (Python) | `cd py && .venv/bin/python -m pytest` |
@@ -55,7 +55,7 @@ Consequences:
 
 ### Python (`py/provimg`)
 
-Canonical pixels and the exact hash h_I (`canon`), 64-bit pHash fingerprint (`phash`), sidecar and watermark payloads (`payload`), watermark backends behind one interface (`watermark/`; `blind_watermark` is the default, `invisible-watermark` is optional), geometry search (`geometry`), and image-level attacks (`attacks`). Only `cli.py` and `__main__.py` may touch files or processes, because the web demo imports the other modules unchanged under Pyodide. The native CLI drives the Haskell `prov` executable via subprocess and JSON. Dependencies are pinned in `requirements*.txt`; `ImageHash` and `blind-watermark` are pure Python because the web demo installs them with micropip.
+Canonical pixels and the exact hash h_I (`canon`, images are (H, W, 3) uint8 RGB arrays), 64-bit pHash fingerprint and τ (`phash`), sidecar and watermark payloads (`payload`), watermark backends behind one interface (`watermark/`; `blind_watermark` is the default, with a vectorised extraction checked against the library's; `invisible-watermark` is optional), geometry search (`geometry`), EXACT/PERCEPTUAL/NONE verification with the signature check injected as a callback so the cryptography stays in Haskell (`verify`), deterministic synthetic images (`synthetic`), τ calibration (`calibrate`), and image-level attacks (`attacks`). Python tests that need a signature use the test-only reference RSA-FDH in `py/tests/reference.py` with the committed test key; photo-based tests skip when `py/tests/data/photos/` (git-ignored, filled by `scripts/fetch-photos.sh`) is empty. Only `cli.py` and `__main__.py` may touch files or processes, because the web demo imports the other modules unchanged under Pyodide. The native CLI drives the Haskell `prov` executable via subprocess and JSON. Dependencies are pinned in `requirements*.txt`; `ImageHash` and `blind-watermark` are pure Python because the web demo installs them with micropip.
 
 ### Cross-language contract
 

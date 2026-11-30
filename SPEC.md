@@ -106,7 +106,7 @@ Tags `0x09`–`0x0B` are used only outside the circuit, so the circuit-friendlin
 
 - **Canonical pixels:** `"PXL1" ‖ u32 width ‖ u32 height ‖ u8 channels ‖ raw 8-bit RGB, row-major`. Hashing *decoded pixels* rather than file bytes means stripping metadata or re-encoding losslessly does not break the strong mode.
 - $h_I = \mathsf{H}(\texttt{07}\,\|\,\text{canonical pixels of } I)$.
-- **Fingerprint:** $f = \mathsf{pHash}(I)$, 64 bits (Python `imagehash`), with Hamming threshold $\tau$ calibrated in the POC (starting point $\tau \approx 10$). See §12.1 for alternatives. $f$ never enters the circuit, so the choice of fingerprint does not affect circuit cost.
+- **Fingerprint:** $f = \mathsf{pHash}(I)$, 64 bits (Python `imagehash`), with Hamming threshold $\tau$ calibrated in the POC (starting point $\tau \approx 10$; calibrated value $\tau = 12$, see §15). See §12.1 for alternatives. $f$ never enters the circuit, so the choice of fingerprint does not affect circuit cost.
 - **Signed message:** $m = \mathsf{trunc}_n \mathsf{H}(\texttt{06}\|h_I\|f)$. A single signature covers both the exact binding (primary) and the perceptual binding (secondary).
 
 ## 3.6 Parameter profiles
@@ -454,3 +454,8 @@ Each Chou-Orlandi OT costs a few exponentiations. In a Schnorr group (2048-bit $
 - Calibrate $\tau$: measure the pHash shift caused by watermark embedding, plus typical transformations, against the false-match rate between unrelated images.
 - Choose the geometry-search candidate list and its cost budget.
 - Measure `blind_watermark`'s extraction reliability on the 840-bit payload across image sizes. If it falls short, switch to the `invisible-watermark` alternative (§12.2).
+
+> **Implementation note (results).** Measured with `python -m provimg calibrate` on 28 public-domain NASA photos, downscaled to at most 800 px (378 pairs of different photos). The full table is in the README ("Calibration results").
+> - **$\tau = 12$.** Different photos were never closer than 14 (median 32). Embedding the watermark moves pHash by at most 2. Watermarked copies stayed within 4 after JPEG, downscaling, a screenshot (downscale plus JPEG), brightness and noise, and within 12 after a 2° rotation. A 5% crop moves pHash by 4–16, so about a third of cropped copies fall outside $\tau$.
+> - **Geometry candidates:** the image as given; resizes to common long-side sizes (320–4096 px) between ½ and 4 times the current size, nearest first; then rotations back by ±1–5°. That is up to about 40 extractions. Extraction is vectorised (about 0.07 s at 640×480, 3 s at 4096×3072), so a full search costs seconds. Recovered downscales typically needed about 7 candidates and rotations about 23.
+> - **Reliability of `blind_watermark`:** the 840-bit `poc` payload was recovered from 27/28 untouched copies, 26/28 after JPEG 90, 23/28 after JPEG 75, 0/28 after JPEG 50, 27/28 after downscaling, 10/28 after a screenshot, 26/28 after a 2° rotation and 0/28 after a 5% crop. The 456-bit `dev` payload is more robust (for example 22/28 after a screenshot). The one untouched failure is a small, mostly pure-white image: saturated pixels clip the embedded changes. The library is adequate for the POC; `invisible-watermark` was not evaluated.

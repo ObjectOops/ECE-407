@@ -1,0 +1,10 @@
+{
+  "canonical_pixels_sha256": "1a4dd6aaa3e82dc5564f51067d95b929d362920233a736789df909a9e6b015d1",
+  "description": "h_I and f (spec \u00a73.5) of image.png, a synthetic image (provimg.synthetic)",
+  "f": "b0cce1475e70e58d",
+  "file": "image.png",
+  "h_i": "dafbf666bec7b3c9734460dbca395253f6d42ac98f4f689f6f85921aa7c6ead7",
+  "height": 64,
+  "synthetic_seed": 1,
+  "width": 96
+}
