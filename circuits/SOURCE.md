@@ -21,6 +21,6 @@ Verify with `sha256sum circuits/sha256.txt`.
 - Header: `135073 135841` (gates, wires); inputs `2 512 256`; outputs `1 256`.
 - Gates: 22 573 AND, 110 644 XOR, 1 856 INV (basic format, no `MAND`).
 - Per the index page, it "maps an input buffer and an input chaining state to the next chaining state". It is the compression function only: no padding, no IV.
-- The bit order of the inputs and outputs is not documented. It is determined empirically against a reference SHA-256 and the convention is documented in `hs/prov-core/src/Prov/Circuit/Bristol.hs`.
+- The bit order of the inputs and outputs is not documented. It is determined empirically against a reference SHA-256 and the convention is documented in `hs/prov-core/src/Prov/Circuit/Sha256.hs` (every bit string is reversed going in and coming out).
 
 The file is used unmodified.

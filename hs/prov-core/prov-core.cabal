@@ -28,6 +28,7 @@ library
     Prov.Crypto.Bignum
     Prov.Circuit.DSL
     Prov.Circuit.Bristol
+    Prov.Circuit.Sha256
     Prov.Circuit.Eval
     Prov.Circuit.Netlist
     Prov.Circuit.Provenance
@@ -53,6 +54,7 @@ library
   build-depends:
     , aeson              ^>=2.2
     , base16-bytestring  ^>=1.0
+    , transformers       ^>=0.6
     , bytestring         ^>=0.12
     , containers         ^>=0.7
     , cryptohash-sha256  ^>=0.11
@@ -72,6 +74,7 @@ test-suite prov-core-test
     Test.Sig
     Test.Vectors
     Test.Wire
+    Test.Circuit
   build-depends:
     , prov-core
     , aeson
@@ -83,3 +86,4 @@ test-suite prov-core-test
     , tasty-hunit       ^>=0.10
     , tasty-quickcheck  ^>=0.11
     , text
+    , vector

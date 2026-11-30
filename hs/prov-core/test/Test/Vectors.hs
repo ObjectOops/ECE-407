@@ -7,12 +7,13 @@ module Test.Vectors (tests) where
 import Test.Tasty
 import Test.Tasty.HUnit
 
+import Prov.Circuit.Sha256 (Sha256Circuit)
 import Prov.TestVectors (testVectors)
 import TestUtil (readRepoJSON)
 
-tests :: IO TestTree
-tests = do
-  vectors <- testVectors
+tests :: Sha256Circuit -> IO TestTree
+tests sha = do
+  vectors <- testVectors sha
   pure $
     testGroup
       "Test vectors"

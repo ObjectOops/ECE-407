@@ -123,6 +123,8 @@ Tags `0x09`–`0x0B` are used only outside the circuit, so the circuit-friendlin
 
 1. Alice generates the RSA key (§3.3) and publishes $(N, e)$ and the circuit description $\mathcal{C}_{N,T}$ (§7.1).
    > **Circuit description** means the exact gate-level netlist of $\mathcal{C}_{N,T}$: every wire and every XOR/AND/INV gate, in a fixed order, with which input wires belong to Bob and which are outputs. The constants $N$ and $T$ are hard-wired as constant wires. It is produced by a published, deterministic generator program from (profile, $N$, $T$), so anyone can rebuild it and compare hashes. Bob needs it to know which input wires are his (for the OTs) and to regenerate the garbling from Alice's seed in the JKO check (§7.2 step 5). The netlist changes only when $T$ changes, i.e. once per epoch.
+   >
+   > **Implementation note:** the POC folds the constants into the gate structure instead of emitting constant wires. For example, an AND with a 0 bit of $N$ disappears, and comparing with a 0 bit of $T$ becomes an INV gate. $N$ and $T$ therefore never appear as wires, but the netlist and its hash still change whenever either one changes, so Bob's check is unaffected.
 2. Each Charlie picks $\mathit{seed}_C$, builds the key tree, and registers $R_C$ with Alice.
 3. Alice builds the membership tree, publishes $(T, \text{epoch})$, and sends each Charlie its $\pi_T$.
 

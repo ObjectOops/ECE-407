@@ -15,12 +15,15 @@ build, the wasm build and Python can be checked against each other:
 | `lamport.dev.json` | Charlie's seed, sample Lamport secrets and public values, all leaves, R_C, and one σ_C |
 | `membership.dev.json` | a membership tree with two real witnesses and two dummies, T, and both paths |
 | `rsa.dev.json`, `rsa.poc.json` | an RSA key (p, q, d), FDH(m), σ, and one blind/sign/unblind round |
+| `circuit.dev.json` | the issuance circuit C_{N,T} for those keys and that tree: input/output sizes, gate counts, the SHA-256 of its Bristol netlist, and its output on the fixture witness, which must be (1, m') with m' from `rsa.dev.json` |
 
 Every file records the profile it was generated with. The vectors come from
-fixed ASCII seeds (`Prov.TestVectors`). They are **test keys** and must never be
+fixed ASCII seeds (`Prov.TestVectors`), and they fit together: the message, Charlie's key, the
+membership tree, Alice's key and Bob's r form one valid issuance witness. They are **test keys** and must never be
 used for anything else.
 
-Regenerate after an intended change to a primitive or encoding:
+Regenerate after an intended change to a primitive, an encoding, or the circuit (any change to
+the gates the DSL emits changes `netlist_sha256`):
 
 ```
 cabal run prov -- testvectors

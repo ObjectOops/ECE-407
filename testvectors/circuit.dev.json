@@ -1,0 +1,19 @@
+{
+  "description": "C_{N,T} (spec §7.1) for the keys of rsa.dev.json and the tree of membership.dev.json",
+  "evaluation": {
+    "v": true,
+    "witness": "m and sigma_C of lamport.dev.json, member index 0 of membership.dev.json, r of rsa.dev.json",
+    "y": "315ce234b364386ea588889ece80b8ac"
+  },
+  "gates": {
+    "and": 1368944,
+    "inv": 138596,
+    "xor": 6374633
+  },
+  "inputs": 9126,
+  "n": "c34eef3132592249c240619165464241",
+  "netlist_sha256": "66b79184221c8007c9b9e0d1abdab231f4e9fcf98ab59664008aad166c42e609",
+  "outputs": 129,
+  "profile": "dev",
+  "t": "b80672ee911b55be02b04d1f72b37bf6"
+}

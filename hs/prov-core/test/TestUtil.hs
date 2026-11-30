@@ -3,6 +3,7 @@ module TestUtil
   ( findRepoRoot
   , readRepoJSON
   , hex
+  , loadSha
   ) where
 
 import Data.Aeson (Value, eitherDecodeStrict)
@@ -12,6 +13,7 @@ import qualified Data.Text as T
 import System.Directory (doesFileExist, getCurrentDirectory)
 import System.FilePath (takeDirectory, (</>))
 
+import Prov.Circuit.Sha256 (Sha256Circuit, loadSha256Circuit)
 import Prov.Wire (hexDecode)
 
 -- | The repository root: the nearest directory, from the current one upward,
@@ -38,3 +40,10 @@ readRepoJSON rel = do
 -- | Decode a hex literal (for known-answer constants in tests).
 hex :: String -> ByteString
 hex s = either error id (hexDecode (T.pack s))
+
+-- | The vendored SHA-256 circuit, @circuits/sha256.txt@ (hash-checked).
+loadSha :: IO Sha256Circuit
+loadSha = do
+  root <- findRepoRoot
+  src <- B.readFile (root </> "circuits" </> "sha256.txt")
+  either fail pure (loadSha256Circuit src)

@@ -184,3 +184,25 @@ def test_rsa_fdh_blinding(name):
     assert i(b["blinded"]) == fdh(k, m) * pow(r, 3, n) % n
     assert i(b["blind_signature"]) == pow(i(b["blinded"]), d, n)
     assert i(b["unblinded"]) == i(b["blind_signature"]) * pow(r, -1, n) % n == sigma
+
+
+# --- circuit.dev.json --------------------------------------------------------
+
+
+def test_circuit_vector_is_consistent_with_the_other_vectors():
+    """C_{N,T} on the fixture witness must output (1, m') with m' from rsa.dev.json."""
+    c = load("circuit.dev.json")
+    rsa = load("rsa.dev.json")
+    member = load("membership.dev.json")
+    p = PROFILES[c["profile"]]
+
+    assert c["n"] == rsa["public_key"]["n"]
+    assert c["t"] == member["tree"]["root"]
+    # Bob's input layout (Prov.Circuit.Provenance): m, s, q, i_C, pi_C, i_T, pi_T, r
+    n, lam = p["n"], 128
+    assert c["inputs"] == n + 2 * n * lam + p["h_c"] * (1 + lam) + p["h_t"] * (1 + lam) + p["k"]
+    assert c["outputs"] == p["k"] + 1
+    assert c["evaluation"]["v"] is True
+    assert c["evaluation"]["y"] == rsa["blinding"]["blinded"]
+    # Spec §13.1 estimates about 1.6M AND gates for dev; constant folding saves some.
+    assert 1_000_000 < c["gates"]["and"] < 1_700_000
