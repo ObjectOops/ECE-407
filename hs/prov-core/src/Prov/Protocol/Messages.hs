@@ -5,13 +5,13 @@
 --
 -- @
 --   step  direction      message                                  size
---   3     Alice ↔ Bob    OT ("Prov.OT"): Bob's input labels        (several messages)
---   3     Alice → Bob    garbled tables, in chunks                 ≤ 64 KiB each
---   3     Alice → Bob    end of tables                             0 bytes
---   4     Bob → Alice    c = Com(Z; ρ)                              32
---   5     Alice → Bob    the seed                                   32
---   6     Bob → Alice    ρ ‖ Z                                      32 + 16·(k + 1)
---   7     Alice → Bob    s' = m'^d mod N                            ⌈k/8⌉
+--   3     Alice ↔ Bob    OT ("Prov.OT"): Bob's input labels       (several messages)
+--   3     Alice → Bob    garbled tables, in chunks                ≤ 64 KiB each
+--   3     Alice → Bob    end of tables                            0 bytes
+--   4     Bob → Alice    c = Com(Z; ρ)                            32
+--   5     Alice → Bob    the seed                                 32
+--   6     Bob → Alice    ρ ‖ Z                                    32 + 16·(k + 1)
+--   7     Alice → Bob    s' = m'^d mod N                          ⌈k/8⌉
 -- @
 --
 -- @Z@ is the concatenation of Bob's output labels (16 bytes each, in output

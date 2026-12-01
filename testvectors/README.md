@@ -27,7 +27,7 @@ Regenerate after an intended change to a primitive, an encoding, or the circuit 
 the gates the DSL emits changes `netlist_sha256`):
 
 ```
-cabal run prov -- testvectors                       # everything except the image vector
+cabal run prov -- testvectors                      # everything except the image vector
 cd py && .venv/bin/python -m provimg testvectors   # image.json and image.png
 ```
 

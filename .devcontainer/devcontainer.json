@@ -12,5 +12,12 @@
 	"containerEnv": {
 		"CLAUDE_CONFIG_DIR": "/workspaces/.claude-config"
 	},
-	"postCreateCommand": "bash .devcontainer/post-create.sh"
+	"postCreateCommand": "bash .devcontainer/post-create.sh",
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"haskell.haskell"
+			]
+		}
+	}
 }

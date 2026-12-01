@@ -7,7 +7,7 @@
 -- Alice (the extension /sender/) is the base-OT /receiver/.
 --
 -- @
---   Alice (sender: pairs x⁰ⱼ, x¹ⱼ)               Bob (receiver: choices rⱼ)
+--   Alice (sender: pairs x⁰ⱼ, x¹ⱼ)                Bob (receiver: choices rⱼ)
 --   s ← {0,1}^κ                                   seeds k⁰ᵢ, k¹ᵢ for i < κ
 --             ◀──── κ base OTs: Alice learns k^(sᵢ)ᵢ ────
 --                                                 r' = r ‖ (κ + 40 random bits)

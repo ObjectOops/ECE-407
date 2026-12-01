@@ -169,7 +169,7 @@ malformedModulus =
         p <- primeMod6 rng half 1 -- p = 1 (mod 3): 3 divides p - 1
         q <- primeMod6 rng half 5 -- q = 2 (mod 3), as usual
         let pk = PublicKey (p * q) 3 (rsaBits dev)
-            sk = PrivateKey pk p q 0 -- no valid d exists for e = 3; Alice will not sign
+            sk = PrivateKey pk p q 0 -- no valid d exists for e = 3; Alice sends junk instead of s'
             -- The cubic character: x^((p-1)/3) mod p is one of the three cube roots of 1,
             -- and it is the same for x and x * r^3.
             character x = powMod (x `mod` p) ((p - 1) `div` 3) p
@@ -187,7 +187,7 @@ malformedModulus =
             bCfg = BobConfig dev pk (wCircuit w) HalfGates Extension systemRng noProgress
         o <- issueInMemory aCfg honestAlice {aliceSign = \_ _ -> 0} bCfg honestBob (witnessFor w 5 secretName)
         say (bobView o)
-        say "Bob notices only after unblinding (no d exists for e = 3, so Alice cannot sign); by then he has opened his commitment and Alice holds m'."
+        say "Bob notices only after unblinding (no d exists for e = 3, so Alice can take a cube root of m' only if it is a cube; here she sends junk); by then he has opened his commitment and Alice holds m'."
         case outcomeAlice o of
           Left e -> pure (Defended ("Alice never saw m': " <> brief e))
           Right m' -> do

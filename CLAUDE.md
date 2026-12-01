@@ -69,3 +69,5 @@ Values crossing Haskell, Python, and JavaScript (h_I, f, m, σ_C, σ, and the si
 ## Writing style
 
 In prose (docs, comments, and commit messages), avoid long dashes; use commas, colons, semicolons, parentheses, or separate sentences instead. The one exception is an en dash for a range (for example "G1–G5" or "10–20%"). Join names with a plain hyphen (for example "Chou-Orlandi"). Use the Oxford comma in lists.
+
+In Markdown, write inline math as `` $`…`$ `` rather than `$…$`: GitHub applies Markdown before LaTeX, so `_` and `*` inside plain dollar math turn into emphasis. In table rows, write `\Vert` instead of `\|`, because GFM turns `\|` into `|` even inside code spans.
