@@ -13,7 +13,13 @@ Order of candidates:
    to the current size first (undoes downscaling by a platform), between
    ``MIN_SCALE`` and ``MAX_SCALE`` times the current size (a phone's 4032 px
    shrunk to 1080 px is a factor 3.7);
-3. small rotations back by ±1…±5° about the centre, keeping the size.
+3. small rotations back by ±1…±5° about the centre, keeping the size;
+4. the seven other orientations: rotations by 90°, 180°, and 270°, and the
+   four flips (undoes a rotated or mirrored copy; these corrections are exact,
+   since they only move pixels).
+
+Corrections are not combined: a copy that was both turned by 90° and
+downscaled is not recovered.
 
 Downscaled-then-upscaled images have lost detail; the calibration
 (calibrate.py) measures how often extraction still succeeds.
@@ -56,6 +62,20 @@ def rotate(rgb: np.ndarray, degrees: float) -> np.ndarray:
     return np.ascontiguousarray(cv2.warpAffine(rgb, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT))
 
 
+# The seven non-identity orientations (the dihedral group of the rectangle).
+# Angles are counterclockwise, as for ``rotate``; each correction is its own
+# undo except the two quarter turns, which undo each other.
+ORIENTATIONS = (
+    ("rotate by +90°", lambda img: np.rot90(img, 1)),
+    ("rotate by 180°", lambda img: np.rot90(img, 2)),
+    ("rotate by -90°", lambda img: np.rot90(img, -1)),
+    ("flip left-right", lambda img: img[:, ::-1]),
+    ("flip top-bottom", lambda img: img[::-1]),
+    ("flip about the main diagonal", lambda img: img.transpose(1, 0, 2)),
+    ("flip about the other diagonal", lambda img: np.rot90(img, 2).transpose(1, 0, 2)),
+)
+
+
 def candidates(shape: tuple, long_sides=COMMON_LONG_SIDES, max_rotation: int = MAX_ROTATION_DEGREES) -> Iterator[Candidate]:
     h, w = shape[0], shape[1]
     yield Candidate("identity", lambda img: img)
@@ -76,3 +96,6 @@ def candidates(shape: tuple, long_sides=COMMON_LONG_SIDES, max_rotation: int = M
         for sign in (1, -1):
             angle = sign * deg
             yield Candidate(f"rotate by {angle:+d}°", lambda img, a=angle: rotate(img, a))
+
+    for name, turn in ORIENTATIONS:
+        yield Candidate(name, lambda img, turn=turn: np.ascontiguousarray(turn(img)))

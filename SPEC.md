@@ -263,7 +263,7 @@ Verification reports one of three results: **EXACT**, **PERCEPTUAL**, or **NONE*
 
 The watermark extractor only works if the image has its original geometry: the same size and orientation it had when embedded (§12.2). The verifier doesn't know what happened to $`I'`$, so it guesses. A wrong guess yields random bits, and the RSA signature check tells the verifier whether a guess was right.
 
-1. Build a list of candidate corrections $`g_1, g_2, \dots`$: identity first, then "resize to $`W \times H`$" for common original resolutions with $`I'`$'s aspect ratio, then small rotations.
+1. Build a list of candidate corrections $`g_1, g_2, \dots`$: identity first, then "resize to $`W \times H`$" for common original resolutions with $`I'`$'s aspect ratio, then small rotations, then the seven other orientations (rotations by 90°, 180°, and 270°, and the four flips).
 2. For each candidate $`g`$, in order:
    1. $`J \leftarrow g(I')`$, the image with the guessed correction applied.
    2. $`P \leftarrow \mathsf{Extract}(J, |P|)`$, then parse $`P`$ as $`(\mathtt{ver}, h_I, f, \sigma)`$.

@@ -99,6 +99,25 @@ def test_geometry_search_undoes_a_small_rotation(key, signed):
     assert r.outcome == Outcome.PERCEPTUAL and r.candidate == "rotate by +2°"
 
 
+@pytest.mark.parametrize(
+    "edit, expected",
+    [
+        (lambda img: np.rot90(img, -1), "rotate by +90°"),
+        (lambda img: np.rot90(img, 2), "rotate by 180°"),
+        (lambda img: np.rot90(img, 1), "rotate by -90°"),
+        (lambda img: img[:, ::-1], "flip left-right"),
+        (lambda img: img[::-1], "flip top-bottom"),
+        (lambda img: img.transpose(1, 0, 2), "flip about the main diagonal"),
+        (lambda img: np.rot90(img, 2).transpose(1, 0, 2), "flip about the other diagonal"),
+    ],
+)
+def test_geometry_search_undoes_quarter_turns_and_flips(key, signed, edit, expected):
+    _, _, watermarked = signed
+    r = verify(np.ascontiguousarray(edit(watermarked)), key.check, key.k)
+    assert r.outcome == Outcome.PERCEPTUAL and r.candidate == expected
+    assert r.distance == 0  # the correction is exact, so the pHash matches
+
+
 def test_payload_copied_onto_a_different_looking_image_is_none(key, signed):
     img, sidecar, _ = signed
     other = synthetic_image(12, 640, 480)
