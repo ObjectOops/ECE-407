@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+  Demo page. Static text is edited here; app.js fills in the step logs and
+  results. Math is written as $…$ and typeset by KaTeX (katex-init.js); inside
+  math, write < as &lt; and & as &amp;.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo: Blind Provenance Signatures</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+  <script defer src="katex-init.js"></script>
+</head>
+<body>
+<div id="page">
+
+<h1>Blind Provenance Signatures</h1>
+
+<div class="nav">
+  <a href="index.html">Home</a> |
+  <a href="https://github.com/ObjectOops/ECE-407">GitHub</a> |
+  <a href="reference.html">Reference</a> |
+  <b>Demo</b> |
+  <a href="https://github.com/ObjectOops/ECE-407/blob/main/SPEC.md">Specification</a>
+</div>
+
+<p>Everything runs in this browser tab: the cryptography is Haskell compiled to WebAssembly, and the image processing is Python running in <a href="https://pyodide.org/">Pyodide</a>. Alice, Charlie, and Victor are simulated here too. For what each step means, see the <a href="reference.html">reference page</a>.</p>
+
+<p class="notice">The demo uses toy parameters by default (the <code>dev</code> profile: a 128-bit RSA modulus and a 32-bit digest) so that it runs in a browser. They are deliberately insecure.</p>
+
+<div class="box">
+  <p>The demo downloads about 45 MB (Pyodide and its image libraries, from the jsDelivr CDN) and then works offline.</p>
+  <p><button id="load" disabled>Load the demo</button> <span id="load-status" class="todo">(not wired up yet)</span></p>
+</div>
+
+<!-- ===================================================================== -->
+<h2>Keys</h2>
+
+<fieldset>
+  <legend>Alice and Charlie</legend>
+  <p>Fresh keys are generated when the demo loads. To reuse keys from an earlier visit, paste them below.</p>
+  <p>Profile:
+    <label><input type="radio" name="profile" value="dev" checked disabled> <code>dev</code> (fast)</label>
+    <label><input type="radio" name="profile" value="poc" disabled> <code>poc</code> (larger, takes minutes)</label>
+  </p>
+  <p>Charlie's one-time keys used: <span id="leaves-used">?</span></p>
+  <p><button disabled>Generate new keys</button> <button disabled>Use pasted keys</button></p>
+  <p><textarea id="keys" rows="6" cols="70" placeholder="Keys (JSON)" disabled></textarea></p>
+</fieldset>
+
+<!-- ===================================================================== -->
+<h2>1. Sign an image</h2>
+
+<fieldset>
+  <legend>Bob asks for a signature</legend>
+  <p>Image: <input type="file" accept="image/*" disabled> or <button disabled>use a sample image</button></p>
+  <p>Output:
+    <label><input type="radio" name="mode" value="sidecar" disabled> sidecar only</label>
+    <label><input type="radio" name="mode" value="watermark" disabled> watermark only</label>
+    <label><input type="radio" name="mode" value="both" checked disabled> sidecar and watermark</label>
+    <label><input type="radio" name="mode" value="two-pass" disabled> two-pass</label>
+  </p>
+  <p><button disabled>Sign</button></p>
+  <p class="todo">The step log (step, party, action, data) and the downloads appear here.</p>
+</fieldset>
+
+<!-- ===================================================================== -->
+<h2>2. Verify an image</h2>
+
+<fieldset>
+  <legend>Victor checks a signature</legend>
+  <p>Image: <input type="file" accept="image/*" disabled> or <button disabled>use a sample image</button></p>
+  <p>Sidecar (optional): <input type="file" accept=".json,application/json" disabled></p>
+  <p><button disabled>Verify</button></p>
+  <p class="todo">The result (EXACT, PERCEPTUAL, or NONE), the signature data, and the steps taken appear here.</p>
+</fieldset>
+
+<!-- ===================================================================== -->
+<h2>3. Transplant a signature</h2>
+
+<fieldset>
+  <legend>An attacker moves an embedded signature onto another image</legend>
+  <p>Signed image (with a watermark): <input type="file" accept="image/*" disabled></p>
+  <p>Target image: <input type="file" accept="image/*" disabled> or <button disabled>use a sample image</button></p>
+  <p><button disabled>Transplant and verify</button></p>
+  <p class="todo">The target is verified as in section 2.</p>
+</fieldset>
+
+<!-- ===================================================================== -->
+<h2>Adversary demos</h2>
+
+<p class="notice">Each scenario runs a full issuance with one party cheating, so it can take a minute or more in a browser.</p>
+
+<p class="todo">One row per scenario (party, goal, expected outcome, a Run button) with its log streamed below it.</p>
+
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

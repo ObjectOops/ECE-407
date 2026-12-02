@@ -23,10 +23,15 @@ mkdir -p "$OUT/py" "$OUT/circuits" "$OUT/vendor"
 cp "$WASM" "$OUT/prov-web.wasm"
 "$(wasm32-wasi-ghc --print-libdir)/post-link.mjs" -i "$OUT/prov-web.wasm" -o "$OUT/ghc_wasm_jsffi.js"
 
-cp web/index.html web/app.js web/worker.js "$OUT/"
+cp web/index.html web/reference.html web/demo.html web/style.css web/katex-init.js \
+   web/app.js web/worker.js "$OUT/"
 cp -r py/provimg "$OUT/py/"
 find "$OUT/py" -name '__pycache__' -prune -exec rm -rf {} +
 cp circuits/sha256.txt "$OUT/circuits/"
 cp -r web/node_modules/@bjorn3/browser_wasi_shim/dist "$OUT/vendor/browser_wasi_shim"
+mkdir -p "$OUT/vendor/katex/contrib"
+cp -r web/node_modules/katex/dist/katex.min.css web/node_modules/katex/dist/katex.min.js \
+      web/node_modules/katex/dist/fonts "$OUT/vendor/katex/"
+cp web/node_modules/katex/dist/contrib/auto-render.min.js "$OUT/vendor/katex/contrib/"
 
 echo "Built $OUT"

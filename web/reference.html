@@ -1,0 +1,274 @@
+<!doctype html>
+<!--
+  Reference page: a simplified description of the protocol (SPEC.md is the
+  full one). Editing notes:
+  - Math is written as $…$ and typeset by KaTeX (katex-init.js). Inside math,
+    write < as &lt; and & as &amp;.
+  - Diagrams are tables: each row is one step, with the left party's values,
+    an arrow cell, and the right party's values. An arrow cell holds a label
+    and <div class="line to-right|to-left|both"></div>.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference: Blind Provenance Signatures</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+  <script defer src="katex-init.js"></script>
+</head>
+<body>
+<div id="page">
+
+<h1>Blind Provenance Signatures</h1>
+
+<div class="nav">
+  <a href="index.html">Home</a> |
+  <a href="https://github.com/ObjectOops/ECE-407">GitHub</a> |
+  <b>Reference</b> |
+  <a href="demo.html">Demo</a> |
+  <a href="https://github.com/ObjectOops/ECE-407/blob/main/SPEC.md">Specification</a>
+</div>
+
+<p>It is hard to verify the provenance and authenticity of images. For example, to tell real photos apart from AI-generated ones. Existing protocols like <a href="https://en.wikipedia.org/wiki/Content_Credentials">C2PA</a> have the potential to partially address this problem, but face limitations in robustness<sup><a href="#fn1" id="ref1">1</a></sup>, privacy, adoption, and trustworthiness. This protocol presents a different approach that focuses on privacy and robustness using mostly textbook constructions.</p>
+
+<div class="box">
+<p><b>Parties:</b></p>
+<ul>
+  <li>Alice (issuer): a CA-like party whose single public key everybody trusts</li>
+  <li>Bob (requester): produces an image and wants Alice's signature on it</li>
+  <li>Charlie (witness): one of many witnesses (resembling the camera / software that creates an initial C2PA signature), trusted by Alice but lacks PKI</li>
+  <li>Victor (verifier): anyone holding Alice's public key</li>
+</ul>
+
+<p><b>Goals:</b></p>
+<ul>
+  <li>Nobody can obtain a valid signature from Alice unless a trusted Charlie signed the image</li>
+  <li>Alice never sees or learns anything about the image (blindness)</li>
+  <li>Given a published signature, Alice cannot tell which issuance session produced it (unlinkability)</li>
+  <li>Alice and verifiers learn only that some member of the trusted witness set signed, but not who</li>
+  <li>Bob learns nothing about Alice's private key (nor Charlie's)</li>
+  <li>An image that lost its original signature (the "sidecar") can still be checked against signature data embedded within its pixel matrix. This is a secondary mechanism called "perceptual" that is not cryptographically secure. (robustness)</li>
+</ul>
+
+<p><b>Assumptions:</b></p>
+<ul>
+  <li>Charlie witnesses Bob's image truthfully, never reuses a one-time key, and keeps his key secret</li>
+  <li>Alice's signing key is not compromised (as a CA should not be compromised)</li>
+</ul>
+</div>
+
+<div class="footnotes">
+  <p id="fn1"><a href="#ref1">1</a>. C2PA "soft bindings" embed identifying information directly in the image, which is similar to this protocol, but differs in other aspects.</p>
+</div>
+
+<!-- ===================================================================== -->
+<h2>Setup Protocol</h2>
+
+<ol>
+  <li>Alice generates an RSA key.<br>
+    Choose two large prime numbers $p,q$ s.t. $p\neq q$ and set public modulus $N=pq,\varphi(N)=(p-1)(q-1)$.<br>
+    Choose a small public exponent $e$ s.t. $\gcd(e,\varphi(N))=1$ and private key $\lang N,d\rang$ s.t. $e\cdot d=1\bmod\varphi(N)$. The demo uses $e=3$.<br>
+    Publish public key $\lang N,e\rang$.</li>
+  <li>Charlie constructs the stateful signature scheme described in KL 14.4.2, 3rd ed.<br>
+    Let $H:\set{0,1}^*\to\set{0,1}^\lambda$. For Lamport one-time signature key pair $pk_i,sk_i$, we have $pk_{i,j,b}\coloneqq H(sk_{i,j,b})$ for bit positions $j$ and bits $b$.<br>
+    Construct the Merkle tree $R_C\coloneqq\mathcal{MT}_{t_C}(pk_1,\dots,pk_{t_C})$. The public key is now $\lang t_C,R_C\rang$. Register $R_C$ with Alice over an authenticated channel.<br>
+    The PRF idea from KL 14.4.3 can be used so that Charlie doesn't need to store the entire tree.</li>
+  <li>Alice constructs the membership tree.<br>
+    $T\coloneqq\mathcal{MT}_{t_T}(R_{C,1},\dots,R_{C,t_T})$. Unused leaves are filled with random values, so $T$ does not reveal how many witnesses exist.<br>
+    Publish $(T, \text{epoch})$, where $\text{epoch}$ specifies this revision of the membership tree, and circuit description $\mathcal{C}_{N,T}$, a gate-level netlist with public input constants $N$ and $T$ (and $e$).<br>
+    Send Charlie the proof of membership $\pi_T$ and position $i_T$.</li>
+</ol>
+
+<table class="diagram">
+  <tr><th class="alice">Alice</th><th class="empty"></th><th class="charlie">Charlie</th></tr>
+  <tr>
+    <td class="party alice">$p,q,N,d,e$</td>
+    <td class="arrow"></td>
+    <td class="party charlie">$sk_1,\dots,sk_{t_C}$<br>$pk_1,\dots,pk_{t_C}$<br>$R_C$</td>
+  </tr>
+  <tr>
+    <td class="party alice">$R_C$</td>
+    <td class="arrow"><div>$R_C$</div><div class="line to-left"></div></td>
+    <td class="party charlie"></td>
+  </tr>
+  <tr>
+    <td class="party alice">$T,\text{epoch}$<br>$\mathcal{C}_{N,T}$</td>
+    <td class="arrow"></td>
+    <td class="party charlie"></td>
+  </tr>
+  <tr>
+    <td class="party alice"></td>
+    <td class="arrow"><div>$\pi_T,i_T$</div><div class="line to-right"></div></td>
+    <td class="party charlie">$\pi_T,i_T$</td>
+  </tr>
+</table>
+<p class="caption">Published by Alice: $\lang N,e\rang$, $(T,\text{epoch})$, and $\mathcal{C}_{N,T}$.</p>
+
+<!-- ===================================================================== -->
+<h2>Witness Protocol</h2>
+
+<ol>
+  <li>Bob produces image $I$ under Charlie's observation, or Charlie produces it for Bob.</li>
+  <li>Charlie computes a cryptographic hash, a fingerprint / perceptual hash of the image pixel matrix, and a message. Charlie computes these himself and does not accept values supplied by Bob.<br>
+    The fingerprint is a number determined by the appearance of the image. Similar images will have close fingerprints.<br>
+    $h_I\coloneqq H(I)$, $f\coloneqq\mathsf{pHash}(I)$, and $m\coloneqq H(h_I\|f)$.</li>
+  <li>Charlie Lamport-signs $m$ as $\sigma_C$ and sends Bob $(h_I,f,m,\sigma_C,i_T,\pi_T)$.<br>
+    Let $i_C$ denote the position of the next unused Lamport one-time signature. $\sigma_C=(i_C,(sk_{i_C,j,m_j})_j,(pk_{i_C,j,1-m_j})_j,\pi_C)$ where $\pi_C$ is a proof under $R_C$.</li>
+</ol>
+
+<table class="diagram">
+  <tr><th class="bob">Bob</th><th class="empty"></th><th class="charlie">Charlie</th></tr>
+  <tr>
+    <td class="party bob">$I$</td>
+    <td class="arrow"><div>$I$ (observed)</div><div class="line to-right"></div></td>
+    <td class="party charlie">$I$</td>
+  </tr>
+  <tr>
+    <td class="party bob"></td>
+    <td class="arrow"></td>
+    <td class="party charlie">$h_I,f,m$<br>$\sigma_C$</td>
+  </tr>
+  <tr>
+    <td class="party bob">$h_I,f,m,\sigma_C,i_T,\pi_T$</td>
+    <td class="arrow"><div>$(h_I,f,m,\sigma_C,i_T,\pi_T)$</div><div class="line to-left"></div></td>
+    <td class="party charlie"></td>
+  </tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2>Issuance Protocol</h2>
+
+<ol>
+  <li>Bob chooses a uniformly random blinding factor $r\larr\Z_N^*$.<br>
+    This is the start of a Chaum-RSA-FDH blind signature.<br>
+    Bob also computes the value he expects Alice to see, $m'=\mathsf{FDH}(m)\cdot r^e\bmod N$.</li>
+  <li>Alice chooses a uniformly random seed and deterministically garbles $\mathcal{C}_{N,T}$ using a PRG, producing a <a href="https://en.wikipedia.org/wiki/Garbled_circuit">Yao's Garbled Circuit</a>.<br>
+    This seed is also used for OT.</li>
+  <li>For each of Bob's input bits, Alice and Bob run the Chou-Orlandi 1-of-2 OT (discrete-log). The demo uses the IKNP extension with the KOS consistency check to make this feasible. Alice sends the garbled circuit.</li>
+  <li>Bob evaluates the circuit (2PC) and obtains output labels $Z$.<br>
+    The circuit is described as follows:
+    <ul>
+      <li>Alice's inputs: strictly none</li>
+      <li>Bob's inputs: $m$, $s_1..s_n=(sk_{i_C,j,m_j})_j$, $q_1..q_n=(pk_{i_C,j,1-m_j})_j$, $i_C$, $\pi_C$, $i_T$, $\pi_T$, $r$</li>
+    </ul>
+    <ol>
+      <li>Reconstruct the Lamport public key.<br>
+        For each bit position $j$ of $m$, $a_j\coloneqq H(s_j)$ and $(pk_{j,0},pk_{j,1})=m_j\ ?\ (q_j,a_j):(a_j,q_j)$.</li>
+      <li>Reconstruct $R_C$ using the Lamport public key, $i_C$, and $\pi_C$.</li>
+      <li>Reconstruct the membership tree root as $T'$ using $R_C$, $i_T$, and $\pi_T$.</li>
+      <li>Verify $\sigma_C$. Let $v=[T'=T]$. $v=1$ implies that $R_C$ is verified, which in turn implies that $\sigma_C$ is verified.</li>
+      <li>Prepare a blinded FDH message.<br>
+        Let $\mathsf{FDH}:\set{0,1}^*\to\Z_N^*$ and compute $y=m'=\mathsf{FDH}(m)\cdot r^e\bmod N$.<br>
+        $r^e$ must be computed within the circuit. Otherwise, Bob can arbitrarily manipulate the message.</li>
+      <li>Output $(v,v\ ?\ y:0)$. Bob obtains the corresponding output labels $Z$.</li>
+    </ol>
+  </li>
+  <li>Bob commits to $Z$. Send $c\coloneqq\mathsf{Com}(Z;\rho)$ to Alice. If evaluation fails, Bob sets $Z$ to random bytes and continues.<br>
+    $\mathsf{Com}(x;\rho)=H(\rho\|x)$ with uniformly random $\rho\larr\set{0,1}^\lambda$. Hiding and binding in the random-oracle model.</li>
+  <li>Bob runs the Jawurek-Kerschbaum-Orlandi (JKO) checks, which protect him against a malicious Alice. Alice sends the seed used to garble the circuit and for OT. Bob regenerates the garbled circuit from the seed and the published $\mathcal{C}_{N,T}$ description. Bob checks that (a) the circuit is identical to what he received, and (b) Alice ran every OT honestly (checking both offered labels). Bob replays Alice's side of the OT from the seed and requires every message she sent to match. Bob then decodes $Z$ using the seed and checks that it equals $(1, m')$. On any failure, Bob aborts and reveals nothing.
+    <ul>
+      <li>Bob commits before the seed is revealed, because once he knows the seed he could forge any output label.</li>
+      <li>Alice reveals the seed before Bob opens, so a malicious Alice who garbled a different circuit, or who corrupted an OT label, is caught before learning anything.</li>
+    </ul>
+  </li>
+  <li>Bob sends $(Z,\rho)$ to Alice. Alice checks $c$, decodes $Z$, and requires $v=1$, yielding $m'$.</li>
+  <li>Alice RSA-FDH signs the blinded message if $v=1$, returning $s' = m'^d\bmod N$.</li>
+  <li>Bob unblinds the signature, obtaining Alice's signature on $m$.<br>
+    $\sigma=s'\cdot r^{-1}\bmod N$ and checks that it's actually signed with $\sigma^e\equiv\mathsf{FDH}(m)$.
+    <ul>
+      <li>Correctness: $s'\cdot r^{-1}=(\mathsf{FDH}(m)\cdot r^e)^d\cdot r^{-1}=\mathsf{FDH}(m)^d\cdot r^{ed}\cdot r^{-1}=\sigma\cdot r\cdot r^{-1}=\sigma$, using $r^{ed} \equiv r\bmod N$.</li>
+    </ul>
+  </li>
+  <li>Bob can publish either or both of the following:
+    <ul>
+      <li>Primary (cryptographically strong): the original $I$ with a sidecar file $S=\{\mathtt{ver},f,\sigma\}$ ($\mathtt{ver}$ records the format and which option (single-pass or two-pass) was used).</li>
+      <li>Secondary (not cryptographically secure, but more robust): $I_w=\mathsf{Embed}(I, P)$ with watermark payload $P=\mathtt{ver}\|h_I\|f\|\sigma$.<br>
+        <b>Two-pass issuance.</b> $I_w$'s own pixels differ from $I$, so with single-pass issuance $I_w$ verifies only at the perceptual level. Bob can choose to run the witness and issuance protocols again for $I_w$ to obtain a cryptographically secure signature for it:
+        <ol>
+          <li>Charlie witnesses $I$ and signs $m_1$. Bob runs issuance with Alice and obtains $\sigma_1$.</li>
+          <li>Bob sends $\sigma_1$ to Charlie. Charlie checks $\sigma_1^e\equiv\mathsf{FDH}(m_1)$ and then computes, by himself, the watermarked image $I_w=\mathsf{Embed}(I,P)$ with $P=\mathtt{ver}\|h_I\|f\|\sigma_1$, and the pixel hash $h_{I_w}$.</li>
+          <li>Charlie signs $m_2$ for $I_w$ with the original fingerprint $f$ and returns $I_w$ and the new signature to Bob.</li>
+          <li>Bob runs issuance again on $m_2$ and obtains $\sigma_2$.</li>
+        </ol>
+      </li>
+    </ul>
+  </li>
+</ol>
+
+<table class="diagram">
+  <tr><th class="alice">Alice</th><th class="empty"></th><th class="bob">Bob</th></tr>
+  <tr>
+    <td class="party alice">$\mathit{seed}$<br>garbled $\mathcal{C}_{N,T}$</td>
+    <td class="arrow"></td>
+    <td class="party bob">$r$<br>$m'$</td>
+  </tr>
+  <tr>
+    <td class="party alice"></td>
+    <td class="arrow"><div>OT, one per input bit of Bob</div><div class="line both"></div></td>
+    <td class="party bob">input labels</td>
+  </tr>
+  <tr>
+    <td class="party alice"></td>
+    <td class="arrow"><div>garbled $\mathcal{C}_{N,T}$</div><div class="line to-right"></div></td>
+    <td class="party bob">$Z$<br>$\rho$, $c$</td>
+  </tr>
+  <tr>
+    <td class="party alice">$c$</td>
+    <td class="arrow"><div>$c$</div><div class="line to-left"></div></td>
+    <td class="party bob"></td>
+  </tr>
+  <tr>
+    <td class="party alice"></td>
+    <td class="arrow"><div>$\mathit{seed}$</div><div class="line to-right"></div></td>
+    <td class="party bob">JKO checks</td>
+  </tr>
+  <tr>
+    <td class="party alice">$v$, $m'$</td>
+    <td class="arrow"><div>$(Z,\rho)$</div><div class="line to-left"></div></td>
+    <td class="party bob"></td>
+  </tr>
+  <tr>
+    <td class="party alice">$s'$</td>
+    <td class="arrow"><div>$s'$</div><div class="line to-right"></div></td>
+    <td class="party bob">$\sigma$</td>
+  </tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2>Verification Protocol</h2>
+
+<p>Verification reports one of three results: EXACT, PERCEPTUAL, or NONE. PERCEPTUAL is a strictly weaker claim than EXACT.</p>
+
+<p><b>Strong check</b> (image $I'$ plus sidecar $S$):</p>
+<ol>
+  <li>Victor computes $h=H(I')$ and $m=H(h\|f)$.</li>
+  <li>If $\sigma^e\equiv\mathsf{FDH}(m)\pmod N$, the result is EXACT.</li>
+</ol>
+
+<p><b>Robust check</b> (image $I'$ only, or a strong check that failed):</p>
+<ol>
+  <li>The extractor needs the image's original size and orientation, so Victor tries a list of candidate corrections $g$ (none, common resizes, small rotations).</li>
+  <li>For each candidate: $J\larr g(I')$, extract $P$ from $J$ and parse it as $(\mathtt{ver},h_I,f,\sigma)$, and compute $m\larr H(h_I\|f)$. If $\sigma^e\equiv\mathsf{FDH}(m)\pmod N$, the watermark payload has been signed by Alice; stop searching.</li>
+  <li>If no candidate verifies, the result is NONE. Otherwise, Victor computes $f'=\mathsf{pHash}(J)$. If $\mathrm{Hamming}(f,f')\leq\tau$ (here $\tau=12$), the result is PERCEPTUAL: $I'$ looks like an image that was witnessed by Charlie. If not, the result is NONE; the watermark can be verified, but it was copied onto a different-looking image.</li>
+</ol>
+<p>A wrong guess extracts random bits, which essentially never pass the signature check, so the search cannot produce false positives.</p>
+
+<!-- ===================================================================== -->
+<h2>Limitations</h2>
+
+<ul>
+  <li>pHash is not collision-resistant and the watermark is public and copyable, enabling perceptual forgeries.</li>
+  <li>An Alice compromise breaks everything (as with a regular CA).</li>
+  <li>A Charlie compromise affects only images that Charlie signs.</li>
+  <li>Malformed modulus attack: If a malicious Alice uses an $N$ where $e\mid\varphi(N)$, cubing (for $e=3$ in the demo) is not a permutation and $m'$ leaks a few bits, which could be used for tagging. However, such an Alice would be quickly caught and distrusted.</li>
+  <li>Alice sees when sessions occur, so Bob should wait for some random duration before publishing the image + signature.</li>
+  <li>Charlie will eventually run out of keys.</li>
+  <li>Truthfulness. This protocol does not guarantee that whatever the image represents is factual.</li>
+</ul>
+
+</div>
+</body>
+</html>

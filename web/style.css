@@ -1,0 +1,182 @@
+/* Shared styling for every page: an early-web look (solid pastel colours,
+   serif text, plain blue links, bordered boxes, no animation). */
+
+:root {
+  --page: #fdf6e3;      /* page background */
+  --box: #fffef8;       /* boxes on the page */
+  --rule: #555;
+  /* one pastel colour per party, used by diagrams and logs */
+  --alice: #ffd9e2;
+  --bob: #d8e8ff;
+  --charlie: #d9f2d0;
+  --victor: #ebdcf7;
+}
+
+body {
+  background: var(--page);
+  color: #000;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 18px;
+  line-height: 1.45;
+  margin: 0;
+  padding: 1em;
+}
+
+#page {
+  max-width: 50em;
+  margin: 0 auto;
+}
+
+a:link { color: #0000ee; }
+a:visited { color: #551a8b; }
+
+h1 {
+  text-align: center;
+  margin: 0.3em 0;
+}
+
+h2 {
+  border-bottom: 1px solid var(--rule);
+  margin-top: 1.6em;
+}
+
+/* Navigation bar: the current page is bold and not a link. */
+.nav {
+  text-align: center;
+  border-top: 2px ridge var(--rule);
+  border-bottom: 2px ridge var(--rule);
+  padding: 0.25em 0;
+  margin-bottom: 1.2em;
+}
+
+.box {
+  background: var(--box);
+  border: 2px outset #bbb;
+  padding: 0.6em 1em;
+  margin: 1em 0;
+}
+
+fieldset {
+  background: var(--box);
+  border: 2px groove #bbb;
+  margin: 1em 0;
+  padding: 0.6em 1em;
+}
+
+legend {
+  font-weight: bold;
+  padding: 0 0.3em;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+footer {
+  font-size: 0.9em;
+  margin-top: 2em;
+  border-top: 2px ridge var(--rule);
+  padding-top: 0.5em;
+}
+
+/* KaTeX defaults to 1.21em, which looks large next to Times. */
+.katex {
+  font-size: 1.1em;
+}
+
+/* (a), (b), (c) lists */
+ol.paren-alpha {
+  list-style: none;
+  counter-reset: item;
+}
+ol.paren-alpha > li {
+  counter-increment: item;
+}
+ol.paren-alpha > li::before {
+  content: "(" counter(item, lower-alpha) ") ";
+}
+
+.footnotes {
+  font-size: 0.9em;
+}
+
+/* Protocol diagrams: a left party box, a column of labelled arrows, and a
+   right party box. Each row is one step; the party cells of all rows form
+   the two boxes. */
+table.diagram {
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1em auto;
+}
+table.diagram th,
+table.diagram td.party {
+  border-left: 2px solid var(--rule);
+  border-right: 2px solid var(--rule);
+  padding: 0.25em 0.8em;
+  text-align: center;
+  min-width: 8em;
+}
+table.diagram th {
+  border-top: 2px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+table.diagram tr:last-child td.party {
+  border-bottom: 2px solid var(--rule);
+}
+table.diagram th.empty {
+  border: 0;
+}
+table.diagram .alice { background: var(--alice); }
+table.diagram .bob { background: var(--bob); }
+table.diagram .charlie { background: var(--charlie); }
+table.diagram .victor { background: var(--victor); }
+table.diagram td.arrow {
+  min-width: 14em;
+  padding: 0.25em 0.6em;
+  text-align: center;
+  vertical-align: middle;
+}
+/* An arrow is a horizontal rule with a triangle at one or both ends. */
+.line {
+  position: relative;
+  border-top: 2px solid #000;
+  height: 0;
+  margin: 0.15em 0.4em;
+}
+.line.to-right::after,
+.line.both::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -6px;
+  border-left: 9px solid #000;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+.line.to-left::before,
+.line.both::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: -6px;
+  border-right: 9px solid #000;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+.caption {
+  text-align: center;
+  font-size: 0.9em;
+  font-style: italic;
+}
+
+/* Demo page */
+.notice {
+  background: #fff3b0;
+  border: 2px solid #c9a800;
+  padding: 0.5em 0.8em;
+}
+.todo {
+  color: #666;
+  font-style: italic;
+}

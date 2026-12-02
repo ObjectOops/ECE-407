@@ -1,12 +1,53 @@
 <!doctype html>
+<!--
+  Home page. Editing notes, shared by every page:
+  - Math is written as $…$ (inline) or $$…$$ (display) and typeset by KaTeX
+    (katex-init.js). Inside math, write < as &lt; and & as &amp;.
+  - The navigation bar is repeated in each page; the current page is bold and
+    not a link.
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Blind provenance signatures: demo</title>
+  <title>Blind Provenance Signatures</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+  <script defer src="katex-init.js"></script>
 </head>
 <body>
-  <!-- Demo UI: issuance walkthrough and adversary scenarios. Not implemented yet. -->
-  <script type="module" src="app.js"></script>
+<div id="page">
+
+<h1>Blind Provenance Signatures</h1>
+
+<div class="nav">
+  <b>Home</b> |
+  <a href="https://github.com/ObjectOops/ECE-407">GitHub</a> |
+  <a href="reference.html">Reference</a> |
+  <a href="demo.html">Demo</a> |
+  <a href="https://github.com/ObjectOops/ECE-407/blob/main/SPEC.md">Specification</a>
+</div>
+
+<div class="box">
+  <p>A proof of concept for a cryptographic protocol that allows three parties to apply a digital signature to a raster image such that:</p>
+  <ol class="paren-alpha">
+    <li>The privacy of each party is protected (except network anonymity)</li>
+    <li>The signing party does not see the image but can guarantee its provenance / origin through a trusted witness</li>
+    <li>The signature has a secondary mode that can survive some transformations made to the image</li>
+  </ol>
+  <p><b>Disclaimer:</b> I do not guarantee the soundness of either the theory or the implementation used in this project.</p>
+</div>
+
+<p>For a broad explanation of the protocol, please go to the <a href="reference.html">reference page</a>.</p>
+<p>To see a demo and test the protocol, head to the <a href="demo.html">demo page</a>.</p>
+<p>For more information about the protocol and the implementation, refer to the <a href="https://github.com/ObjectOops/ECE-407">GitHub repo</a> and <a href="https://github.com/ObjectOops/ECE-407/blob/main/SPEC.md">specification</a>.</p>
+
+<footer>
+  This was developed as a final project for Cryptography (ECE 407) at the University of Illinois Urbana-Champaign.
+</footer>
+
+</div>
 </body>
 </html>
