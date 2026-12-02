@@ -10,7 +10,7 @@ Haskell does all the cryptography; Python does all the image work. Both run nati
 
 ## Commands
 
-Environment setup is done by `.devcontainer/post-create.sh` (idempotent; `INSTALL_PLAYWRIGHT=1` adds headless Chromium).
+Environment setup is done by `.devcontainer/post-create.sh` (idempotent; `INSTALL_PLAYWRIGHT=1` adds headless Chromium). The GHC wasm toolchain revision is pinned in `scripts/install-ghc-wasm.sh`, shared with the Pages workflow.
 
 | Task | Command |
 |---|---|
@@ -23,7 +23,8 @@ Environment setup is done by `.devcontainer/post-create.sh` (idempotent; `INSTAL
 | Test (Python) | `cd py && .venv/bin/python -m pytest` |
 | One Python test | `cd py && .venv/bin/python -m pytest tests/test_x.py::test_name` |
 | Everything | `scripts/test-all.sh` (`SKIP_WASM=1` skips wasm) |
-| Build the web demo | `scripts/build-web.sh` (output in `web/dist/`) |
+| Build the web demo | `scripts/build-web.sh` (output in `web/dist/`; copies `web/test_data.zip`, served at `/test_data.zip`, if present) |
+| Deploy the web demo | `.github/workflows/pages.yml`, started by hand; requires `web/test_data.zip` |
 | Build and serve the demo | `scripts/serve-web.sh`, then <http://localhost:8000/> |
 | Run the CLI | `cabal run prov -- <subcommand>` (parties: `alice-keygen`, `charlie-keygen`, `alice-tree`, `charlie-sign`, `alice-serve`, `bob-issue`, `verify-sig`, `circuit`; see the README walkthrough) |
 | Regenerate test vectors | `cabal run prov -- testvectors` (from `Prov.TestVectors`; the Haskell tests require the committed files to match) |

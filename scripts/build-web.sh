@@ -3,7 +3,8 @@
 #   1. Build prov-web.wasm with the GHC wasm toolchain (cabal.project.wasm).
 #   2. Generate the JSFFI glue module with GHC's post-link script.
 #   3. Copy the pages, the Python package (also zipped for Pyodide), the vendored
-#      circuit, and the JS dependencies (browser_wasi_shim, KaTeX).
+#      circuit, the JS dependencies (browser_wasi_shim, KaTeX), and the test
+#      images (web/test_data.zip, if present; served at /test_data.zip).
 # Requires ~/.ghc-wasm (see .devcontainer/post-create.sh) and `npm ci` in web/.
 # Pyodide and its packages are loaded from the jsDelivr CDN at runtime, not bundled.
 set -euo pipefail
@@ -36,5 +37,11 @@ mkdir -p "$OUT/vendor/katex/contrib"
 cp -r web/node_modules/katex/dist/katex.min.css web/node_modules/katex/dist/katex.min.js \
       web/node_modules/katex/dist/fonts "$OUT/vendor/katex/"
 cp web/node_modules/katex/dist/contrib/auto-render.min.js "$OUT/vendor/katex/contrib/"
+
+if [[ -f web/test_data.zip ]]; then
+  cp web/test_data.zip "$OUT/"
+else
+  echo "Note: web/test_data.zip not found; the build has no test images." >&2
+fi
 
 echo "Built $OUT"

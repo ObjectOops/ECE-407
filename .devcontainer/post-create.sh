@@ -11,12 +11,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# ghc-wasm-meta revision and flavour. 9.10 matches the native GHC 9.10.3.
-# This revision installs the wasm32-wasi-ghc 9.10 bindist 20260731T193144,
-# the one the web demo was tested with (2026-11-29).
-GHC_WASM_META_REV=8079eb96bbc63823d99ad8acaff0765532625474
-GHC_WASM_FLAVOUR=9.10
-
 step() { printf '\n==> %s\n' "$*"; }
 
 step "System packages"
@@ -26,17 +20,8 @@ sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends zstd libgl1 libglib2.0-0t64
 
 if [[ -z "${SKIP_WASM:-}" ]]; then
-  step "GHC wasm toolchain (ghc-wasm-meta ${GHC_WASM_META_REV:0:8}, flavour ${GHC_WASM_FLAVOUR})"
-  if [[ -x "$HOME/.ghc-wasm/wasm32-wasi-ghc/bin/wasm32-wasi-ghc" ]]; then
-    echo "Already installed in ~/.ghc-wasm"
-  else
-    tmp="$(mktemp -d)"
-    curl -fsSL --retry 5 \
-      "https://gitlab.haskell.org/haskell-wasm/ghc-wasm-meta/-/archive/${GHC_WASM_META_REV}/ghc-wasm-meta-${GHC_WASM_META_REV}.tar.gz" \
-      | tar xz --strip-components=1 -C "$tmp"
-    FLAVOUR="$GHC_WASM_FLAVOUR" "$tmp/setup.sh"
-    rm -rf "$tmp"
-  fi
+  step "GHC wasm toolchain"
+  scripts/install-ghc-wasm.sh
 fi
 
 step "Trim unused toolchain files"
