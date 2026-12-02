@@ -27,6 +27,11 @@ body {
   margin: 0 auto;
 }
 
+/* The demo's log tables need more room. */
+#page.wide {
+  max-width: 66em;
+}
+
 a:link { color: #0000ee; }
 a:visited { color: #551a8b; }
 
@@ -171,6 +176,88 @@ table.diagram td.arrow {
 }
 
 /* Demo page */
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: "Courier New", monospace;
+  font-size: 0.8em;
+}
+.small {
+  font-size: 0.85em;
+}
+.chosen {
+  font-style: italic;
+}
+.mono {
+  font-family: "Courier New", monospace;
+  font-size: 0.85em;
+  word-break: break-all;
+}
+.error {
+  color: #a00000;
+  font-weight: bold;
+}
+table.log,
+table.summary {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.6em 0;
+  font-size: 0.9em;
+}
+table.log th,
+table.log td,
+table.summary th,
+table.summary td {
+  border: 1px solid #999;
+  padding: 0.2em 0.4em;
+  vertical-align: top;
+  text-align: left;
+}
+table.log th,
+table.summary th {
+  background: #eee8d5;
+}
+table.log td.step,
+table.log td.time {
+  white-space: nowrap;
+}
+table.log td.data {
+  max-width: 24em;
+}
+td.party.alice { background: var(--alice); }
+td.party.bob { background: var(--bob); }
+td.party.charlie { background: var(--charlie); }
+td.party.victor { background: var(--victor); }
+td.party.attacker { background: #ffe2c4; }
+td.party { white-space: nowrap; }
+.datum .label {
+  font-style: italic;
+}
+pre.scenario-log {
+  white-space: pre-wrap;
+  font-size: 0.8em;
+  margin: 0;
+  max-height: 30em;
+  overflow: auto;
+}
+.outcome {
+  border: 3px solid;
+  padding: 0.5em 0.8em;
+  margin: 0.8em 0;
+  font-weight: bold;
+}
+.outcome.exact { background: #d9f2d0; border-color: #2e7d32; }
+.outcome.perceptual { background: #fff3b0; border-color: #c9a800; border-style: dashed; }
+.outcome.none { background: #eeeeee; border-color: #777; }
+img.preview {
+  max-width: 320px;
+  max-height: 240px;
+  border: 1px solid #999;
+  margin: 0.3em 0;
+}
+.progress progress {
+  width: 20em;
+}
 .notice {
   background: #fff3b0;
   border: 2px solid #c9a800;

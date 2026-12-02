@@ -1,8 +1,9 @@
 <!doctype html>
 <!--
-  Demo page. Static text is edited here; app.js fills in the step logs and
-  results. Math is written as $…$ and typeset by KaTeX (katex-init.js); inside
-  math, write < as &lt; and & as &amp;.
+  Demo page. Static text is edited here; app.js fills in the step logs,
+  results, and downloads. Math is written as $…$ and typeset by KaTeX
+  (katex-init.js); inside math, write < as &lt; and & as &amp;. The step
+  descriptions in the logs are in worker.js.
 -->
 <html lang="en">
 <head>
@@ -16,7 +17,7 @@
   <script defer src="katex-init.js"></script>
 </head>
 <body>
-<div id="page">
+<div id="page" class="wide">
 
 <h1>Blind Provenance Signatures</h1>
 
@@ -33,8 +34,8 @@
 <p class="notice">The demo uses toy parameters by default (the <code>dev</code> profile: a 128-bit RSA modulus and a 32-bit digest) so that it runs in a browser. They are deliberately insecure.</p>
 
 <div class="box">
-  <p>The demo downloads about 45 MB (Pyodide and its image libraries, from the jsDelivr CDN) and then works offline.</p>
-  <p><button id="load" disabled>Load the demo</button> <span id="load-status" class="todo">(not wired up yet)</span></p>
+  <p>The demo downloads about 45 MB (Pyodide and its image libraries, from the jsDelivr CDN).</p>
+  <p><button id="load">Load the demo</button> <span id="load-status"></span></p>
 </div>
 
 <!-- ===================================================================== -->
@@ -42,14 +43,18 @@
 
 <fieldset>
   <legend>Alice and Charlie</legend>
-  <p>Fresh keys are generated when the demo loads. To reuse keys from an earlier visit, paste them below.</p>
+  <p>Fresh keys are generated when the demo loads. To reuse keys from an earlier visit (or from the <code>prov</code> CLI), paste them below and press "Use pasted keys". The keys include private keys; they never leave this tab.</p>
+  <div id="keys-summary"><p class="todo">No keys yet.</p></div>
   <p>Profile:
-    <label><input type="radio" name="profile" value="dev" checked disabled> <code>dev</code> (fast)</label>
-    <label><input type="radio" name="profile" value="poc" disabled> <code>poc</code> (larger, takes minutes)</label>
+    <label><input type="radio" name="profile" value="dev" checked> <code>dev</code> (fast)</label>
+    <label><input type="radio" name="profile" value="poc"> <code>poc</code> (larger; key generation and each signature take minutes)</label>
   </p>
-  <p>Charlie's one-time keys used: <span id="leaves-used">?</span></p>
-  <p><button disabled>Generate new keys</button> <button disabled>Use pasted keys</button></p>
-  <p><textarea id="keys" rows="6" cols="70" placeholder="Keys (JSON)" disabled></textarea></p>
+  <p>
+    <button id="keys-new" class="needs-engine">Generate new keys</button>
+    <button id="keys-use" class="needs-engine">Use pasted keys</button>
+    <button id="keys-copy" class="needs-engine">Copy keys</button>
+  </p>
+  <p><textarea id="keys-text" rows="6" spellcheck="false" placeholder='{"alice_key": …, "charlie": …, "tree": …}'></textarea></p>
 </fieldset>
 
 <!-- ===================================================================== -->
@@ -57,15 +62,18 @@
 
 <fieldset>
   <legend>Bob asks for a signature</legend>
-  <p>Image: <input type="file" accept="image/*" disabled> or <button disabled>use a sample image</button></p>
+  <p>Image: <input type="file" id="sign-file" accept="image/*" class="needs-engine"> or <button id="sign-sample" class="needs-engine">use a sample image</button> <span id="sign-chosen" class="chosen"></span></p>
+  <p class="small">Large images are downscaled to at most 1024 pixels on the long side before signing; the downloads contain the pixels that were signed.</p>
   <p>Output:
-    <label><input type="radio" name="mode" value="sidecar" disabled> sidecar only</label>
-    <label><input type="radio" name="mode" value="watermark" disabled> watermark only</label>
-    <label><input type="radio" name="mode" value="both" checked disabled> sidecar and watermark</label>
-    <label><input type="radio" name="mode" value="two-pass" disabled> two-pass</label>
+    <label><input type="radio" name="mode" value="sidecar"> sidecar only</label>
+    <label><input type="radio" name="mode" value="watermark"> watermark only</label>
+    <label><input type="radio" name="mode" value="both" checked> sidecar and watermark</label>
+    <label><input type="radio" name="mode" value="two-pass"> two-pass</label>
   </p>
-  <p><button disabled>Sign</button></p>
-  <p class="todo">The step log (step, party, action, data) and the downloads appear here.</p>
+  <p><button id="sign-run" class="needs-engine">Sign</button></p>
+  <div id="sign-progress" class="progress" hidden><progress max="1" value="0"></progress> <span></span></div>
+  <div id="sign-log"></div>
+  <div id="sign-out"></div>
 </fieldset>
 
 <!-- ===================================================================== -->
@@ -73,10 +81,12 @@
 
 <fieldset>
   <legend>Victor checks a signature</legend>
-  <p>Image: <input type="file" accept="image/*" disabled> or <button disabled>use a sample image</button></p>
-  <p>Sidecar (optional): <input type="file" accept=".json,application/json" disabled></p>
-  <p><button disabled>Verify</button></p>
-  <p class="todo">The result (EXACT, PERCEPTUAL, or NONE), the signature data, and the steps taken appear here.</p>
+  <p>Image: <input type="file" id="verify-file" accept="image/*" class="needs-engine"> or <button id="verify-sample" class="needs-engine">use a sample image</button> <span id="verify-chosen" class="chosen"></span></p>
+  <p>Sidecar (optional): <input type="file" id="verify-sidecar" accept=".json,application/json" class="needs-engine"> <button id="verify-sidecar-clear" class="needs-engine">clear</button></p>
+  <p class="small">Images are verified at their full size, so large images take longer.</p>
+  <p><button id="verify-run" class="needs-engine">Verify</button></p>
+  <div id="verify-out"></div>
+  <div id="verify-log"></div>
 </fieldset>
 
 <!-- ===================================================================== -->
@@ -84,18 +94,20 @@
 
 <fieldset>
   <legend>An attacker moves an embedded signature onto another image</legend>
-  <p>Signed image (with a watermark): <input type="file" accept="image/*" disabled></p>
-  <p>Target image: <input type="file" accept="image/*" disabled> or <button disabled>use a sample image</button></p>
-  <p><button disabled>Transplant and verify</button></p>
-  <p class="todo">The target is verified as in section 2.</p>
+  <p>Signed image (with a watermark, signed with the current keys): <input type="file" id="tp-source" accept="image/*" class="needs-engine"> <span id="tp-source-chosen" class="chosen"></span></p>
+  <p>Target image: <input type="file" id="tp-target" accept="image/*" class="needs-engine"> or <button id="tp-sample" class="needs-engine">use a sample image</button> <span id="tp-target-chosen" class="chosen"></span></p>
+  <p class="small">A different-looking target should verify NONE. A light edit of the signed image (for example, a small sticker) can verify PERCEPTUAL, which is a known limitation: PERCEPTUAL is not a cryptographic claim.</p>
+  <p><button id="tp-run" class="needs-engine">Transplant and verify</button></p>
+  <div id="tp-out"></div>
+  <div id="tp-log"></div>
 </fieldset>
 
 <!-- ===================================================================== -->
 <h2>Adversary demos</h2>
 
-<p class="notice">Each scenario runs a full issuance with one party cheating, so it can take a minute or more in a browser.</p>
+<p class="notice">Each protocol-level scenario runs a full issuance (or several) with one party cheating, so it can take a minute or more in a browser. The image-level (Victor) scenarios first sign a test image with the current keys.</p>
 
-<p class="todo">One row per scenario (party, goal, expected outcome, a Run button) with its log streamed below it.</p>
+<div id="attacks"><p class="todo">Load the demo to see the scenarios.</p></div>
 
 </div>
 <script type="module" src="app.js"></script>

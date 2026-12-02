@@ -22,10 +22,13 @@ executable prov-web
     , prov-core
     , prov-adversary
     , bytestring        ^>=0.12
+    , aeson             ^>=2.2
+    , text              ^>=2.1
   if arch(wasm32)
     build-depends:  ghc-experimental
-    ghc-options:    -Wall -no-hs-main -optl-mexec-model=reactor
-    -- Add each `foreign export javascript` name here, comma-separated:
-    --   "-optl-Wl,--export=name1,--export=name2"
+    -- Each `foreign export javascript` name must be listed in --export.
+    ghc-options:
+      -Wall -no-hs-main -optl-mexec-model=reactor
+      "-optl-Wl,--export=provLoadSha256,--export=provNewKeys,--export=provUseKeys,--export=provKeys,--export=provWitness,--export=provIssue,--export=provCheck,--export=provSigDetails,--export=provScenarios,--export=provRunScenario"
   else
     buildable:      False

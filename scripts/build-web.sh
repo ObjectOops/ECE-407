@@ -2,7 +2,8 @@
 # Build the static web demo into web/dist/.
 #   1. Build prov-web.wasm with the GHC wasm toolchain (cabal.project.wasm).
 #   2. Generate the JSFFI glue module with GHC's post-link script.
-#   3. Copy the page, the Python package, the vendored circuit and the JS dependencies.
+#   3. Copy the pages, the Python package (also zipped for Pyodide), the vendored
+#      circuit, and the JS dependencies (browser_wasi_shim, KaTeX).
 # Requires ~/.ghc-wasm (see .devcontainer/post-create.sh) and `npm ci` in web/.
 # Pyodide and its packages are loaded from the jsDelivr CDN at runtime, not bundled.
 set -euo pipefail
@@ -27,6 +28,8 @@ cp web/index.html web/reference.html web/demo.html web/style.css web/katex-init.
    web/app.js web/worker.js "$OUT/"
 cp -r py/provimg "$OUT/py/"
 find "$OUT/py" -name '__pycache__' -prune -exec rm -rf {} +
+# The worker unpacks this archive into Pyodide's file system.
+(cd "$OUT/py" && python3 -m zipfile -c "$OUT/provimg.zip" provimg)
 cp circuits/sha256.txt "$OUT/circuits/"
 cp -r web/node_modules/@bjorn3/browser_wasi_shim/dist "$OUT/vendor/browser_wasi_shim"
 mkdir -p "$OUT/vendor/katex/contrib"

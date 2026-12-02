@@ -29,7 +29,14 @@ module Prov.Wire
   , sidecarTwoPass
   , AlicePublic (..)
   , IssuedSignature (..)
+    -- * Private formats (a party's own key files; also pasted into the web demo)
+  , AlicePrivate (..)
+  , CharlieFile (..)
+  , charlieKey
+  , profileNamed
   ) where
+
+import Control.Monad (unless)
 
 import Data.Aeson
 import Data.Aeson.Types (Parser)
@@ -40,9 +47,10 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 
 import Prov.Crypto.Bignum (bytesToInteger, integerToBytes)
-import Prov.Sig.Lamport (CharlieSig (..))
-import Prov.Sig.Merkle (MerkleTree, treeHeight, treeLeaves, treeRoot)
-import Prov.Sig.RSA (PublicKey (..))
+import Prov.Profile
+import Prov.Sig.Lamport (CharlieKey (..), CharlieSig (..))
+import Prov.Sig.Merkle (MerkleTree, buildTree, treeHeight, treeLeaves, treeRoot)
+import Prov.Sig.RSA (PrivateKey (..), PublicKey (..), modulusBytes)
 
 -- | A byte string that is written as lowercase hex in JSON.
 newtype Hex = Hex {unHex :: ByteString}
@@ -205,3 +213,64 @@ instance ToJSON IssuedSignature where
 instance FromJSON IssuedSignature where
   parseJSON = withObject "IssuedSignature" $ \o ->
     IssuedSignature <$> o .: "profile" <*> (unHex <$> o .: "m") <*> (unHex <$> o .: "sigma")
+
+-- Private formats -------------------------------------------------------------------
+--
+-- These never cross a network: they are a party's own files (written by the
+-- CLI), and the web demo accepts the same JSON when keys are pasted in.
+
+profileNamed :: String -> Parser Profile
+profileNamed name = maybe (fail ("unknown profile " <> show name)) pure (profileByName name)
+
+-- | Alice's private key file (never published).
+data AlicePrivate = AlicePrivate Profile PrivateKey
+
+instance ToJSON AlicePrivate where
+  toJSON (AlicePrivate p sk) =
+    object
+      [ "profile" .= profileName p
+      , "public_key" .= skPublic sk
+      , "p" .= hexInteger len (skP sk)
+      , "q" .= hexInteger len (skQ sk)
+      , "d" .= hexInteger len (skD sk)
+      ]
+    where
+      len = modulusBytes (skPublic sk)
+
+instance FromJSON AlicePrivate where
+  parseJSON = withObject "AlicePrivate" $ \o -> do
+    p <- o .: "profile" >>= profileNamed
+    pk <- o .: "public_key"
+    sk <- PrivateKey pk <$> (o .: "p" >>= parseHexInteger) <*> (o .: "q" >>= parseHexInteger) <*> (o .: "d" >>= parseHexInteger)
+    unless (skP sk * skQ sk == pkN pk && pkBits pk == rsaBits p) $ fail "inconsistent private key"
+    pure (AlicePrivate p sk)
+
+-- | Charlie's private state: his seed, the leaves of his key tree (so the
+-- tree need not be recomputed, which takes tens of seconds for @poc@), and
+-- the next unused leaf.
+data CharlieFile = CharlieFile
+  { cfProfile  :: Profile
+  , cfSeed     :: ByteString
+  , cfNextLeaf :: Int
+  , cfLeaves   :: [ByteString]
+  }
+
+instance ToJSON CharlieFile where
+  toJSON c =
+    object
+      [ "profile" .= profileName (cfProfile c)
+      , "seed" .= Hex (cfSeed c)
+      , "next_leaf" .= cfNextLeaf c
+      , "leaves" .= map Hex (cfLeaves c)
+      ]
+
+instance FromJSON CharlieFile where
+  parseJSON = withObject "CharlieFile" $ \o ->
+    CharlieFile
+      <$> (o .: "profile" >>= profileNamed)
+      <*> (unHex <$> o .: "seed")
+      <*> o .: "next_leaf"
+      <*> (map unHex <$> o .: "leaves")
+
+charlieKey :: CharlieFile -> CharlieKey
+charlieKey c = CharlieKey (cfProfile c) (cfSeed c) (buildTree (cfLeaves c))
